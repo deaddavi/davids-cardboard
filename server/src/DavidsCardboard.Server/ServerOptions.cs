@@ -49,11 +49,20 @@ public sealed class ServerOptions
     /// <summary>Se false (o se ViGEmBus manca) il server funziona comunque in modalità diagnostica.</summary>
     public bool UseVirtualGamepad { get; set; } = true;
 
-    /// <summary>Muove il mouse del PC in base all'orientamento del telefono.</summary>
-    public bool MouseLook { get; set; } = true;
+    /// <summary>Muove il mouse del PC in base all'orientamento del telefono (opzionale, disattivo di default).</summary>
+    public bool MouseLook { get; set; } = false;
 
     /// <summary>Pixel di movimento mouse per radiante di rotazione della testa.</summary>
     public double MouseLookGain { get; set; } = 900.0;
+
+    /// <summary>Usa l'head tracking del telefono per inclinare lo stick destro analogico del gamepad virtuale.</summary>
+    public bool HeadLook { get; set; } = true;
+
+    /// <summary>Inclinazione della testa (gradi) che porta lo stick destro a fondo scala.</summary>
+    public double HeadLookMaxAngleDegrees { get; set; } = 25.0;
+
+    /// <summary>Zona morta centrale (gradi) attorno alla posizione di riposo della testa.</summary>
+    public double HeadLookDeadzoneDegrees { get; set; } = 2.0;
 
     /// <summary>Percorso del profilo salvato. Vuoto = %LOCALAPPDATA%\DavidsCardboard\profile.json.</summary>
     public string ProfilePath { get; set; } = string.Empty;

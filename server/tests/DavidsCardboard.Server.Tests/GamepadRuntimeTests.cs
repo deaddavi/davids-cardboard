@@ -11,14 +11,24 @@ public sealed class GamepadRuntimeTests : IDisposable
 {
     private readonly TempDirectory _temp = new();
     private readonly ProfileStore _store;
+    private readonly IOptions<ServerOptions> _options;
     private readonly RecordingGamepadSink _sink = new();
     private readonly GamepadRuntime _runtime;
 
     public GamepadRuntimeTests()
     {
-        var options = Options.Create(new ServerOptions { ProfilePath = _temp.File("profile.json") });
-        _store = new ProfileStore(options, new TestHostEnvironment(), NullLogger<ProfileStore>.Instance);
-        _runtime = new GamepadRuntime(_store, _sink, NullLogger<GamepadRuntime>.Instance);
+        _options = Options.Create(new ServerOptions { ProfilePath = _temp.File("profile.json") });
+        _store = new ProfileStore(_options, new TestHostEnvironment(), NullLogger<ProfileStore>.Instance);
+        _runtime = new GamepadRuntime(_store, _sink, _options, NullLogger<GamepadRuntime>.Instance);
+    }
+
+    private static double Rad(double degrees) => degrees * Math.PI / 180.0;
+
+    private static GamepadRuntime CreateRuntime(ProfileStore store, RecordingGamepadSink sink, Action<ServerOptions>? configure = null)
+    {
+        var options = new ServerOptions { ProfilePath = "unused.json" };
+        configure?.Invoke(options);
+        return new GamepadRuntime(store, sink, Options.Create(options), NullLogger<GamepadRuntime>.Instance);
     }
 
     public void Dispose()
@@ -285,14 +295,187 @@ public sealed class GamepadRuntimeTests : IDisposable
     }
 
     [Fact]
+    public void Head_look_deflects_right_stick_and_holds_it()
+    {
+        var events = 0;
+        _runtime.SnapshotChanged += _ => events++;
+
+        _runtime.ApplyHeadLook(Rad(13.5), 0);
+
+        Assert.Equal(0.5, _runtime.Snapshot.Gamepad.RightStickX);
+        Assert.Equal(0.0, _runtime.Snapshot.Gamepad.RightStickY);
+        Assert.Equal(0.5, _sink.Last!.RightStickX);
+        Assert.Equal(1, events);
+        Assert.Equal(2, _sink.Applied.Count);
+
+        // Tenere la testa inclinata senza nuovi messaggi lascia lo stick inclinato (nessun decadimento).
+        Assert.Equal(0.5, _runtime.Snapshot.Gamepad.RightStickX);
+        Assert.Equal(0.5, _sink.Last!.RightStickX);
+        Assert.Equal(2, _sink.Applied.Count);
+    }
+
+    [Fact]
+    public void Head_look_accumulates_deltas_and_clamps()
+    {
+        _runtime.ApplyHeadLook(Rad(10), 0);
+        _runtime.ApplyHeadLook(Rad(10), 0);
+        Assert.Equal(0.7826, _runtime.Snapshot.Gamepad.RightStickX);
+
+        _runtime.ApplyHeadLook(Rad(20), 0);
+        Assert.Equal(1.0, _runtime.Snapshot.Gamepad.RightStickX);
+
+        // 40° - 80° = -40°: oltre il fondo scala negativo, clampato a -1.
+        _runtime.ApplyHeadLook(-Rad(80), 0);
+        Assert.Equal(-1.0, _runtime.Snapshot.Gamepad.RightStickX);
+    }
+
+    [Fact]
+    public void Head_look_respects_deadzone_and_non_finite_deltas()
+    {
+        var events = 0;
+        _runtime.SnapshotChanged += _ => events++;
+        var applied = _sink.Applied.Count;
+
+        _runtime.ApplyHeadLook(Rad(1), Rad(-1));
+        _runtime.ApplyHeadLook(double.NaN, 0);
+        _runtime.ApplyHeadLook(0, double.PositiveInfinity);
+
+        Assert.Equal(0, events);
+        Assert.Equal(applied, _sink.Applied.Count);
+        Assert.Equal(0.0, _runtime.Snapshot.Gamepad.RightStickX);
+        Assert.Equal(0.0, _runtime.Snapshot.Gamepad.RightStickY);
+    }
+
+    [Fact]
+    public void Head_look_respects_profile_invert_and_sensitivity_and_hot_reload()
+    {
+        _runtime.ApplyHeadLook(Rad(13.5), Rad(13.5));
+        Assert.Equal(0.5, _runtime.Snapshot.Gamepad.RightStickX);
+        Assert.Equal(0.5, _runtime.Snapshot.Gamepad.RightStickY);
+
+        var invertAndSlow = DefaultProfile.Create();
+        invertAndSlow.Settings.InvertY = true;
+        invertAndSlow.Settings.LookSensitivity = 0.5;
+        Assert.True(_store.TryUpdate(invertAndSlow, out _, out var errors));
+        Assert.Empty(errors);
+
+        Assert.Equal(0.25, _runtime.Snapshot.Gamepad.RightStickX);
+        Assert.Equal(-0.25, _runtime.Snapshot.Gamepad.RightStickY);
+
+        var fast = DefaultProfile.Create();
+        fast.Settings.InvertY = false;
+        fast.Settings.LookSensitivity = 2.0;
+        Assert.True(_store.TryUpdate(fast, out _, out errors));
+        Assert.Empty(errors);
+
+        Assert.Equal(1.0, _runtime.Snapshot.Gamepad.RightStickX);
+        Assert.Equal(1.0, _runtime.Snapshot.Gamepad.RightStickY);
+    }
+
+    [Fact]
+    public void Head_look_merges_with_keyboard_look_actions_and_clamps()
+    {
+        var profile = DefaultProfile.Create();
+        profile.Bindings["LookRight"] = new List<string> { "KeyL" };
+        profile.Bindings["LookUp"] = new List<string> { "KeyI" };
+        profile.Settings.LookSensitivity = 0.5;
+        Assert.True(_store.TryUpdate(profile, out _, out var errors));
+        Assert.Empty(errors);
+
+        _runtime.SetInput("KeyL", isDown: true);
+        Assert.Equal(0.5, _runtime.Snapshot.Gamepad.RightStickX);
+
+        _runtime.ApplyHeadLook(Rad(13.5), 0);
+        Assert.Equal(0.75, _runtime.Snapshot.Gamepad.RightStickX);
+
+        _runtime.SetInput("KeyL", isDown: false);
+        Assert.Equal(0.25, _runtime.Snapshot.Gamepad.RightStickX);
+
+        // Con sensibilità 1.0 tastiera (1.0) + testa (0.5) si sommano e vengono clampate a 1.0.
+        var normal = DefaultProfile.Create();
+        normal.Bindings["LookRight"] = new List<string> { "KeyL" };
+        normal.Settings.LookSensitivity = 1.0;
+        Assert.True(_store.TryUpdate(normal, out _, out errors));
+        Assert.Empty(errors);
+        _runtime.SetInput("KeyL", isDown: true);
+        Assert.Equal(1.0, _runtime.Snapshot.Gamepad.RightStickX);
+        _runtime.SetInput("KeyL", isDown: false);
+        Assert.Equal(0.5, _runtime.Snapshot.Gamepad.RightStickX);
+    }
+
+    [Fact]
+    public void Pause_clears_head_look_and_ignores_deltas()
+    {
+        var events = 0;
+        _runtime.SnapshotChanged += _ => events++;
+        _runtime.ApplyHeadLook(Rad(13.5), 0);
+        Assert.Equal(0.5, _runtime.Snapshot.Gamepad.RightStickX);
+        events = 0;
+
+        Assert.True(_runtime.SetPaused(true));
+
+        AssertNeutral(_sink.Last);
+        Assert.Equal(0.0, _runtime.Snapshot.Gamepad.RightStickX);
+        Assert.Equal(1, events);
+
+        _runtime.ApplyHeadLook(Rad(13.5), 0);
+        Assert.Equal(0.0, _runtime.Snapshot.Gamepad.RightStickX);
+        Assert.Equal(1, events);
+
+        Assert.False(_runtime.TogglePaused());
+        Assert.Equal(0.0, _runtime.Snapshot.Gamepad.RightStickX);
+
+        _runtime.ApplyHeadLook(Rad(13.5), 0);
+        Assert.Equal(0.5, _runtime.Snapshot.Gamepad.RightStickX);
+    }
+
+    [Fact]
+    public void Recenter_resets_head_look_only_when_changed()
+    {
+        var events = 0;
+        _runtime.SnapshotChanged += _ => events++;
+        _runtime.ApplyHeadLook(Rad(13.5), 0);
+        Assert.Equal(0.5, _runtime.Snapshot.Gamepad.RightStickX);
+        events = 0;
+
+        _runtime.RecenterHeadLook();
+
+        Assert.Equal(0.0, _runtime.Snapshot.Gamepad.RightStickX);
+        Assert.Equal(0.0, _sink.Last!.RightStickX);
+        Assert.Equal(1, events);
+
+        _runtime.RecenterHeadLook();
+        Assert.Equal(1, events);
+    }
+
+    [Fact]
+    public void Head_look_disabled_by_option_is_ignored()
+    {
+        var sink = new RecordingGamepadSink();
+        using var runtime = CreateRuntime(_store, sink, options => options.HeadLook = false);
+        var events = 0;
+        runtime.SnapshotChanged += _ => events++;
+
+        Assert.False(runtime.HeadLookEnabled);
+
+        runtime.ApplyHeadLook(Rad(13.5), 0);
+
+        Assert.Equal(0.0, runtime.Snapshot.Gamepad.RightStickX);
+        Assert.Equal(0, events);
+        Assert.Single(sink.Applied);
+    }
+
+    [Fact]
     public void Constructor_rejects_null_dependencies()
     {
         Assert.Throws<ArgumentNullException>(() =>
-            new GamepadRuntime(null!, _sink, NullLogger<GamepadRuntime>.Instance));
+            new GamepadRuntime(null!, _sink, _options, NullLogger<GamepadRuntime>.Instance));
         Assert.Throws<ArgumentNullException>(() =>
-            new GamepadRuntime(_store, null!, NullLogger<GamepadRuntime>.Instance));
+            new GamepadRuntime(_store, null!, _options, NullLogger<GamepadRuntime>.Instance));
         Assert.Throws<ArgumentNullException>(() =>
-            new GamepadRuntime(_store, _sink, null!));
+            new GamepadRuntime(_store, _sink, null!, NullLogger<GamepadRuntime>.Instance));
+        Assert.Throws<ArgumentNullException>(() =>
+            new GamepadRuntime(_store, _sink, _options, null!));
     }
 
     private static void AssertNeutral(GamepadState? pad)

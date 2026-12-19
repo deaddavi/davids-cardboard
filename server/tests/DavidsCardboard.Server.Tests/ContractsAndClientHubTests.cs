@@ -120,7 +120,7 @@ public sealed class ClientHubTests : IDisposable
         _profiles = new ProfileStore(_options, environment, NullLogger<ProfileStore>.Instance);
         _sbs = new SbsSettingsStore(NullLogger<SbsSettingsStore>.Instance, _temp.File("sbs.json"));
         _streamSettings = new StreamSettingsStore(_options, environment, NullLogger<StreamSettingsStore>.Instance);
-        _runtime = new GamepadRuntime(_profiles, _sink, NullLogger<GamepadRuntime>.Instance);
+        _runtime = new GamepadRuntime(_profiles, _sink, _options, NullLogger<GamepadRuntime>.Instance);
         _keyboardHook = new KeyboardHook(_runtime, NullLogger<KeyboardHook>.Instance);
         _mouseHook = new MouseHook(_runtime, NullLogger<MouseHook>.Instance);
         _mouse = new MouseMover(_options);
