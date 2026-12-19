@@ -8,7 +8,7 @@ All REST endpoints speak JSON with camelCase property names. The server listens 
 |---|---|
 | `GET /` | Web dashboard. |
 | `GET /favicon.ico` | Dashboard icon (embedded multi-format ICO) — the same file used by the server's Windows system tray icon. |
-| `GET /api/status` | Server status: keyboard and mouse hooks (`keyboardHookActive`/`keyboardHookError`, `mouseHookActive`/`mouseHookError`), gamepad availability, streaming (`streamingEnabled`, `streamFps`, `frameWidth`, `frameHeight`, `streamCodec`, `frameBytes`, `streamBitrateMbps`), active profile, `paused`, `processPriority`, session counts. |
+| `GET /api/status` | Server status: keyboard and mouse hooks (`keyboardHookActive`/`keyboardHookError`, `mouseHookActive`/`mouseHookError`), gamepad availability, head tracking (`headLookEnabled`) and opt-in mouse look (`mouseLookEnabled`), streaming (`streamingEnabled`, `streamFps`, `frameWidth`, `frameHeight`, `streamCodec`, `frameBytes`, `streamBitrateMbps`), active profile, `paused`, `processPriority`, session counts. |
 | `GET /api/profile` | Current profile. |
 | `PUT /api/profile` | Replaces the profile (validated). `200` with the applied profile, `400` on error. |
 | `POST /api/profile/reset` | Restores the default profile. |
@@ -24,7 +24,7 @@ All REST endpoints speak JSON with camelCase property names. The server listens 
 
 `ws://<host>:<port>/ws?role=client|monitor`
 
-- `role=client` (viewer app): receives state messages **and** screen frames as binary messages (JPEG `FF D8` or BMP `42 4D` depending on the active codec); may send `look`.
+- `role=client` (viewer app): receives state messages **and** screen frames as binary messages (JPEG `FF D8` or BMP `42 4D` depending on the active codec); may send `look`, `lookRecenter`, `ping`, `requestState` and `sbs`.
 - `role=monitor` (dashboard): receives only state messages.
 
 ### Server → client
@@ -36,7 +36,8 @@ All REST endpoints speak JSON with camelCase property names. The server listens 
 
 ### Client → server
 
-- `{"type":"look","dx":<rad>,"dy":<rad>}` — head delta: `dx` positive = right, `dy` positive = up (clamped to ±0.5 rad).
+- `{"type":"look","dx":<rad>,"dy":<rad>}` — head delta in radians: `dx` positive = right, `dy` positive = up (each clamped to ±0.5 rad). With `Server:HeadLook` (default) it accumulates into the head pose and tilts the virtual gamepad right stick (2° deadzone, full deflection at 25° by default); yaw is a compass-like heading wrapped to ±180° (a full 360° turn returns to the same heading) and pitch is limited to ±90°. If no real head movement occurs for ~150 ms (filtered angular speed below ~12°/s counts as stillness, so tiny movements and sensor noise do not keep the stick deflected) the server resets the pose to (0, 0) and the right stick returns to center automatically (auto-recenter). With `Server:MouseLook` (opt-in) it also moves the desktop mouse. Ignored while paused or when both options are disabled.
+- `{"type":"lookRecenter"}` — resets the head pose to the center heading immediately: the right stick returns to `0` until new `look` messages arrive (the auto-recenter timer is cancelled). Sent by the Android app on (re)connect, on pause → resume and by the HUD **Ricentra** button.
 - `{"type":"ping","t":123}` — keepalive (also used to measure network latency in the viewer HUD).
 - `{"type":"requestState"}` — asks immediately for the full state and the SBS layout.
 - `{"type":"sbs","scale":0.8,"distance":-0.1}` — proposes the SBS layout set by the app/HUD: the server validates it, saves it and redistributes it to everyone.

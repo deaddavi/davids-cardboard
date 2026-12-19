@@ -1,6 +1,6 @@
 # Server (Windows companion)
 
-The server is an ASP.NET Core 8 application targeting `net8.0-windows`. It captures the desktop, runs the global input hooks, drives the virtual gamepad, applies mouse look, serves the dashboard and REST/WebSocket API, and shows a Windows system tray icon.
+The server is an ASP.NET Core 8 application targeting `net8.0-windows`. It captures the desktop, runs the global input hooks, drives the virtual gamepad (head tracking tilts its right stick; mouse look is opt-in), serves the dashboard and REST/WebSocket API, and shows a Windows system tray icon.
 
 ## Requirements
 
@@ -26,6 +26,28 @@ To publish a self-contained Windows x64 bundle:
 ```powershell
 dotnet publish server\src\DavidsCardboard.Server\DavidsCardboard.Server.csproj -c Release -r win-x64 --self-contained true -o publish\server
 ```
+
+## Android APK download
+
+The web dashboard exposes the Android debug APK as **`/DavidsCardboard.apk`** (also linked as **APK Android** in the header). The server serves `wwwroot/DavidsCardboard.apk` when present, and falls back to the local Android build output in development. The release workflow bundles the APK inside the server zip (`wwwroot/DavidsCardboard.apk`), so the dashboard download works out of the box from the released server.
+
+## Start menu launcher (Windows 11)
+
+The release bundle (`DavidsCardboard-server-win-x64.zip`) ships three launcher files next to the server:
+
+| File | Purpose |
+|---|---|
+| `install-start-menu.cmd` | Double-click wrapper that runs the PowerShell installer. |
+| `install-start-menu.ps1` | Installs or removes the per-user Start menu entry. |
+| `launch-server.vbs` | Hidden launcher: starts `DavidsCardboard.Server.exe` without a console window and opens the dashboard. |
+
+Run `install-start-menu.cmd` from the extracted folder (or `powershell -ExecutionPolicy Bypass -File scripts\install-start-menu.ps1` from the repository):
+
+- Copies the server to `%LOCALAPPDATA%\Programs\DavidsCardboard` (no administrator rights needed) and stops an instance running from that folder before replacing the files.
+- Creates **David's Cardboard** in the Start menu (`%APPDATA%\Microsoft\Windows\Start Menu\Programs\David's Cardboard.lnk`) with the server icon.
+- Opening it starts the server in the background — the process lives in the system tray and no console window appears — and opens `http://127.0.0.1:8765/` in the default browser. If the server is already answering on port `8765`, it only opens the dashboard.
+
+Options: `-Source <folder>` installs from a specific folder (default: the folder containing the script, `publish\server`, the self-contained `win-x64\publish` output or the Release build output); `-LinkOnly` creates the Start menu entry pointing directly at `-Source` without copying (handy while developing); `-InstallDir <folder>` changes the destination; `-Uninstall` removes the Start menu entry and the installed folder. The installer prefers self-contained output because the framework-dependent build needs the .NET 8 runtime installed. The launcher assumes the default port `8765`; with a custom `Server:Port`, start `DavidsCardboard.Server.exe` directly.
 
 ## System tray icon
 
@@ -65,8 +87,11 @@ Settings live in `server/src/DavidsCardboard.Server/appsettings.json` under the 
 | `EnableKeyboardHook` | `true` | Installs the global `WH_KEYBOARD_LL` hook. |
 | `EnableMouseHook` | `true` | Installs the global `WH_MOUSE_LL` hook (mouse buttons and wheel can be bound). |
 | `UseVirtualGamepad` | `true` | Uses ViGEmBus; if the driver is missing the server still starts in **diagnostic mode**. |
-| `MouseLook` | `true` | Enables mouse movement from head tracking. |
-| `MouseLookGain` | `900` | Mouse pixels per radian of head rotation. |
+| `MouseLook` | `false` | Opt-in: moves the desktop mouse cursor from head tracking (`SendInput`) in addition to the right stick. |
+| `MouseLookGain` | `900` | Mouse pixels per radian of head rotation (only when `MouseLook` is enabled). |
+| `HeadLook` | `true` | Head tracking tilts the virtual gamepad right stick as an analog axis; after ~150 ms without real head movement (tiny movements below ~12°/s are treated as stillness) the stick returns to center automatically. |
+| `HeadLookMaxAngleDegrees` | `25` | Head tilt (degrees) that drives the right stick to full deflection; valid range 5–60. |
+| `HeadLookDeadzoneDegrees` | `2` | Center deadzone (degrees) around the recentered head pose; clamped to at most 80 % of the max angle. |
 | `ProfilePath` | *(empty)* | Path of the saved profile; empty = `%LOCALAPPDATA%\DavidsCardboard\profile.json`. |
 | `EnableDevInputApi` | `false` | Testing only: enables `POST /api/dev/input` to simulate keys. |
 
@@ -87,7 +112,7 @@ server\src\DavidsCardboard.Server\bin\Release\net8.0-windows\DavidsCardboard.Ser
 
 ## ViGEmBus (virtual gamepad)
 
-Without the driver the server still works: dashboard, streaming, bindings, mouse look and API stay active, but `gamepadAvailable` is `false` and no game receives a controller (the dashboard and the app show a warning).
+Without the driver the server still works: dashboard, streaming, bindings, the API and (opt-in) mouse look stay active, but `gamepadAvailable` is `false` and no game receives a controller (the dashboard and the app show a warning); head tracking keeps updating the snapshot's right stick, which simply has no virtual pad to drive.
 
 1. Download the **ViGEmBus** installer from <https://github.com/nefarius/ViGEmBus/releases>.
 2. Install it as administrator and reboot if asked.

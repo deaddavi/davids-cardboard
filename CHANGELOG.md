@@ -6,6 +6,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
 
 ## [Unreleased]
 
+### Added
+
+- **Head tracking → right analog stick** (default): head yaw/pitch tilt the virtual Xbox 360 right stick as a true analog axis — 2° deadzone, linear ramp to full deflection at 25°, profile `lookSensitivity` (0.1–3.0) and `invertY`, merged and clamped to ±1 with the keyboard `Look*` actions. Yaw is a compass-like heading wrapped to ±180° (a full 360° turn returns to the center heading) and pitch is limited to ±90°. **Auto-recenter:** when the head stops moving for ~150 ms (tiny movements and sensor noise below ~12°/s are treated as stillness) the pose resets to (0, 0) and the stick returns to center automatically, even with natural micro-movements of the head; the next movement starts from center.
+- New server options `Server:HeadLook` (default `true`), `Server:HeadLookMaxAngleDegrees` (default `25`), `Server:HeadLookDeadzoneDegrees` (default `2`); `GET /api/status` exposes `headLookEnabled`.
+- New WebSocket message `{"type":"lookRecenter"}` to make the current head pose the new stick center, sent by the app on (re)connect, pause → resume and from the new **Ricentra** pill in the HUD; the pose is also reset at server start and on pause.
+- Android Connection screen shows **Head tracking → stick destro** (and notes when mouse look is active); HUD, pause and onboarding copy updated.
+- **Windows 11 Start menu launcher**: `install-start-menu.cmd` / `install-start-menu.ps1` install the server per-user in `%LOCALAPPDATA%\Programs\DavidsCardboard` and add **David's Cardboard** to the Start menu with the server icon; `launch-server.vbs` starts the server in the system tray without a console window and opens the dashboard (or only opens it when the server is already running). `-LinkOnly`, `-Source`, `-InstallDir` and `-Uninstall` are supported.
+- **APK download from the web UI**: the dashboard header links **APK Android** and the server serves `/DavidsCardboard.apk` (from `wwwroot/`, with a dev fallback to the Android build output). The release server bundle includes the APK so it is always downloadable from the running server.
+
+### Changed
+
+- **Mouse look is now opt-in**: `Server:MouseLook` defaults to `false`; when enabled it still moves the desktop cursor from head tracking alongside the right stick. Keyboard `Look*` actions stay additive on the right stick.
+- Pause now suspends head tracking too: the head pose is zeroed, the right stick returns to neutral and `look` messages are ignored.
+- Test suites expanded: 223 .NET tests (78 core + 145 server), 61 Android JVM tests, 115 smoke-test checks.
+
 ## [0.1.0] - 2026-12-19
 
 First public release.

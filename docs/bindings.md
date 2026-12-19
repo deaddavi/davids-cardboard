@@ -12,7 +12,7 @@ Source of truth: [`shared/default-profile.json`](../shared/default-profile.json)
 | `MoveBack` | `S`, `↓` | Left stick Y = −1 (backward) |
 | `MoveLeft` | `A`, `←` | Left stick X = −1 (left) |
 | `MoveRight` | `D`, `→` | Left stick X = +1 (right) |
-| `LookUp` / `LookDown` / `LookLeft` / `LookRight` | *(none, configurable)* | Right stick Y ±, X ± (`lookSensitivity`, `invertY`) |
+| `LookUp` / `LookDown` / `LookLeft` / `LookRight` | *(none, configurable)* | Right stick Y ±, X ± (`lookSensitivity`, `invertY`); summed and clamped to ±1 with the head-tracking stick |
 | `Jump` | `Space` | **A** button |
 | `Crouch` | `ControlLeft` | **B** button |
 | `Interact` | `E` | **X** button |
@@ -30,7 +30,7 @@ The default profile does not bind the mouse or the right-stick look actions.
 
 - An action is active if at least one of its inputs is pressed.
 - **Left stick:** `X = right − left`, `Y = forward − backward`. If the vector length exceeds 1 it is normalised, so **W+D → (0.7071, 0.7071)** and diagonals are not faster. Opposite directions cancel out (W+S → 0). Vectors shorter than the `deadzone` (default 0.12) are zeroed.
-- **Right stick:** same logic applied to the look actions, then multiplied by `lookSensitivity` (clamped to 1.0) and, when `invertY` is true, Y is negated.
+- **Right stick:** same logic applied to the look actions, then multiplied by `lookSensitivity` (clamped to 1.0) and, when `invertY` is true, Y is negated. Head tracking ([Head tracking and right stick](android-app.md#head-tracking-and-right-stick)) tilts the same right stick from the head pose; keyboard `Look*` deflections are added to it and the total is clamped to `[-1, 1]`. With the head centered, keyboard `Look*` behaves exactly as before.
 - **Key tokens** use the W3C `KeyboardEvent.code` format (`KeyW`, `ArrowUp`, `ShiftLeft`, `Numpad5`, …). They represent the physical key, not the character, so they work with any keyboard layout. The full catalogue (keyboard + mouse) lives in `KeyCatalog.cs` / `KeyCatalog.kt` and is mirrored in `app.js` for the dashboard.
 
 ## Mouse and wheel bindings
@@ -51,7 +51,7 @@ Behaviour:
 
 - **Buttons** work like keys: pressed → action active, released → action inactive. If the input is bound and `suppressBoundKeys` is enabled, the click is **suppressed** and never reaches other applications; only the virtual gamepad reaches the game.
 - The **wheel** has no release event, so each notch generates a **pulse** (input held for ~140 ms and then released automatically), long enough for games to pick it up. Rapid notches in the same direction keep the pulse held; a notch in the opposite direction releases the previous pulse immediately.
-- **Pointer movement** is not handled by the binding engine: it stays with mouse look (`SendInput`) and is neither suppressed nor recorded as an action.
+- **Pointer movement** is not handled by the binding engine: by default head tracking tilts the right stick of the virtual gamepad; moving the desktop cursor is an opt-in mouse look (`Server:MouseLook`, off by default, `SendInput`) and is neither suppressed nor recorded as an action.
 - **Injected events** (`LLMHF_INJECTED` / `LLMHF_LOWER_IL_INJECTED`) are ignored by the hook, as for the keyboard, to avoid loops with other remappers.
 - In the dashboard **listen mode** you can press a key **or click / scroll the wheel**: the first event is captured and saved (the click does not open context menus and side buttons do not navigate back/forward). The **Annulla** and **Pausa test binding** buttons stay clickable; listen mode ends with **Annulla** or after the 14-second timeout.
 - While the binding test is **paused**, clicks and wheel go back to the PC without suppression and without triggering actions, exactly like keys.
@@ -101,7 +101,7 @@ While the diagnostic binding test is active the hooks **capture bound inputs** (
 
 - keys, clicks and wheel go straight to the PC: no suppression, no input recorded by the engine, `SetInput` ignored;
 - the virtual gamepad is reset to neutral (neutral snapshot, no active action);
-- **mouse look is suspended** (the viewer's `look` messages are ignored and the app stops sending them);
+- **head tracking and mouse look are suspended**: the head pose is zeroed (right stick back to neutral), the viewer's `look` messages are ignored and the app stops sending them;
 - the editor's **listen mode** is cancelled (`POST /api/capture` does not re-enable listening); if you press **+ Tasto** in the dashboard while paused, the test is resumed automatically and listening starts immediately;
 - the `paused` state is exposed by `GET /api/status`, in WebSocket state messages, in the dashboard (header button and banner with **Riprendi input**), in the system tray menu/tooltip and in the Android app (Connection tab, Viewer tab and HUD).
 

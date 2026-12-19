@@ -15,13 +15,13 @@ Head movement from the Android viewer must drive the virtual Xbox 360 **right st
   - linear ramp from the deadzone edge up to **full deflection** at `HeadLookMaxAngleDegrees` (default **25°**);
   - multiplied by the profile's `lookSensitivity` (0.1–3.0), clamped to `[-1, 1]` and rounded to 4 decimals;
   - `invertY` flips the pitch axis; head right = stick right, head up = stick up.
-- **Hold semantics:** when the head stops moving no new `look` messages arrive, and the stick keeps its current value — holding a tilt keeps turning the camera; returning the head to the center recenters the stick. No idle timeout or decay.
+- **Auto-recenter:** when the head stops moving for ~150 ms the server resets the head pose to (0, 0) and the stick returns to `0` automatically (even if the head keeps making tiny movements/sensor noise: a filtered angular speed below ~12°/s is treated as stillness); the next movement starts from center. While the head movement is real, the absolute tilt is accumulated as before. Keyboard `LookUp/Down/Left/Right` actions (unbound by default) are summed and clamped to ±1 with the head-driven stick.
 - **Merging:** the right stick from `BindingEngine` (`LookUp/Down/Left/Right` actions) and the head-tracking stick are summed and clamped to `[-1, 1]`. If the head is centered, keyboard `Look*` behaves exactly as before.
 - **Recenter** (pose reset to `(0, 0)`, stick recomputed) happens:
   - at server start;
   - on pause (`SetPaused(true)`), while `look` messages are ignored;
   - on the new WebSocket message `{"type":"lookRecenter"}` — sent by the app on (re)connect, on pause → resume, and by a new HUD **Ricentra** button.
-- Accumulated pose is clamped (±180° yaw, ±60° pitch); non-finite deltas are ignored. Sink updates / `SnapshotChanged` only fire when the resulting snapshot actually changes.
+- Accumulated pose: yaw is a circular compass-like heading wrapped to ±180° (a full 360° turn returns to the same heading and to the stick center), pitch is clamped to the physical limit ±90°; non-finite deltas are ignored. Sink updates / `SnapshotChanged` only fire when the resulting snapshot actually changes.
 - **Configuration:**
   - `Server:HeadLook` (default `true`): head tracking drives the right stick;
   - `Server:HeadLookMaxAngleDegrees` (default `25`): head tilt for full deflection;
@@ -34,11 +34,11 @@ Head movement from the Android viewer must drive the virtual Xbox 360 **right st
 ## Non-goals
 
 - No phone-side stick computation or protocol change to `look`.
-- No separate yaw/pitch ranges, no auto-recenter timer, no game-specific profiles, no change to `Look*` action semantics or default profile.
+- No separate yaw/pitch ranges, no game-specific profiles, no change to `Look*` action semantics or default profile. (The original no-idle-timer choice was later revised: the user asked for the stick to recenter automatically after head movement stops.)
 
 ## Approaches considered
 
-- **A — absolute tilt (chosen):** integrate deltas into a relative angle; deadzone + linear ramp to the stick. Feels like a real analog stick, holds a deflection, needs recenter.
+- **A — absolute tilt with auto-recenter (chosen):** integrate deltas into a relative angle while the head moves; deadzone + linear ramp to the stick. After 150 ms without real movement (small movements/noise below ~12°/s filtered speed count as stillness) the pose resets to (0, 0) and the stick returns to center; needs no manual recenter.
 - **B — delta pulses (rejected):** each delta pushes the stick briefly then it snaps back; no calibration, but cannot hold a turn and speed depends on how fast the head moves, so it does not behave like an analog stick.
 - **Keeping mouse look as default (rejected):** hijacks the desktop cursor; kept only as an opt-in setting.
 
