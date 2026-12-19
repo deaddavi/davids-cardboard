@@ -147,6 +147,7 @@ Every push and pull request runs both test suites on GitHub Actions; tags `v*` b
 ## Known issues
 
 - **Bound keys are captured globally while key binding is active.** With `suppressBoundKeys` enabled (the default), keys and mouse inputs bound in the profile are swallowed by the global hooks so they do not reach the game twice — which also means they cannot be used to type or as shortcuts outside games once the virtual gamepad is active. Pause the binding test (`Ctrl Left + Alt Left + P`, dashboard/tray button or `POST /api/pause`) or disable `suppressBoundKeys` to use them normally. Tracked in [#1](https://github.com/deaddavi/davids-cardboard/issues/1).
+- **Geometry Dash (Steam) is not captured by the screen stream.** When the game is in the foreground, the phone shows the desktop and the background windows behind it instead of the game, because its rendering path is not captured by DXGI Desktop Duplication. Windowed/borderless mode or disabling fullscreen optimizations may help. Tracked in [#2](https://github.com/deaddavi/davids-cardboard/issues/2).
 
 ## License
 
