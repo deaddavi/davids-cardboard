@@ -510,7 +510,7 @@
         el.pauseBanner.dataset.shown = '1';
         el.pauseBanner.innerHTML =
           '<strong>Test dei binding in pausa:</strong> tasti e pulsanti del mouse arrivano direttamente al PC, il gamepad virtuale è neutro ' +
-          'e il mouse look è sospeso. Premi <button class="btn tiny" id="pauseResumeBtn" type="button">▶ Riprendi input</button> ' +
+          'e l\'head tracking (stick destro) e il mouse look sono sospesi. Premi <button class="btn tiny" id="pauseResumeBtn" type="button">▶ Riprendi input</button> ' +
           'oppure <code>Ctrl+Alt+P</code> per riprendere.';
       }
       el.pauseBanner.classList.remove('hidden');

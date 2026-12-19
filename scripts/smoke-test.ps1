@@ -238,7 +238,7 @@ try {
     Write-Host "-- WebSocket (role=client) --"
     Reset-Profile
     $ws = [System.Net.WebSockets.ClientWebSocket]::new()
-    $cts = [System.Threading.CancellationTokenSource]::new(8000)
+    $cts = [System.Threading.CancellationTokenSource]::new(20000)
     try {
         $null = $ws.ConnectAsync([Uri]'ws://127.0.0.1:8765/ws?role=client', $cts.Token).GetAwaiter().GetResult()
         Assert-True ($ws.State -eq [System.Net.WebSockets.WebSocketState]::Open) "Handshake WebSocket riuscito"
@@ -272,11 +272,53 @@ try {
         Assert-True $stateHasMoveForward "Lo stato contiene il profilo del server"
         Assert-True $sawFrame "Ricevuto un frame JPEG (magic FF D8, $frameBytes byte nel primo pacchetto)"
 
-        # Invia un movimento di testa: il server deve restare connesso e accettarlo
-        $look = [System.Text.Encoding]::UTF8.GetBytes('{"type":"look","dx":0.05,"dy":-0.02}')
+        function Receive-StateWhere {
+            param($Socket, [byte[]]$Buf, $Token, [scriptblock]$Predicate, [int]$TimeoutSeconds = 4)
+            $whereDeadline = [DateTime]::UtcNow.AddSeconds($TimeoutSeconds)
+            while ([DateTime]::UtcNow -lt $whereDeadline) {
+                $receiveTask = $Socket.ReceiveAsync([ArraySegment[byte]]::new($Buf), $Token)
+                if (-not $receiveTask.Wait(1000)) { continue }
+                $result = $receiveTask.Result
+                if ($result.MessageType -eq [System.Net.WebSockets.WebSocketMessageType]::Close) { return $null }
+                if ($result.MessageType -ne [System.Net.WebSockets.WebSocketMessageType]::Text) { continue }
+                $text = [System.Text.Encoding]::UTF8.GetString($Buf, 0, $result.Count)
+                if ($text -notmatch '"type"\s*:\s*"state"') { continue }
+                $parsed = $text | ConvertFrom-Json
+                if (& $Predicate $parsed) { return $parsed }
+            }
+            return $null
+        }
+
+        # Head tracking -> stick destro analogico (Server:HeadLook=true di default, MouseLook=false).
+        $stLook = Invoke-RestMethod -Uri "$BaseUrl/api/status"
+        Assert-True ($stLook.headLookEnabled -eq $true) "GET /api/status espone headLookEnabled = true"
+        Assert-True ($stLook.mouseLookEnabled -eq $false) "GET /api/status espone mouseLookEnabled = false (mouse look opt-in)"
+
+        # dx/dy = 13.5 gradi: con deadzone 2 gradi e fondo scala 25 gradi lo stick destro va a +0.5 / -0.5.
+        $look = [System.Text.Encoding]::UTF8.GetBytes('{"type":"look","dx":0.235619449,"dy":-0.235619449}')
         $null = $ws.SendAsync([ArraySegment[byte]]::new($look), [System.Net.WebSockets.WebSocketMessageType]::Text, $true, $cts.Token).GetAwaiter().GetResult()
-        Start-Sleep -Milliseconds 250
+        $lookState = Receive-StateWhere -Socket $ws -Buf $buffer -Token $cts.Token -Predicate {
+            param($m)
+            [math]::Abs([double]$m.snapshot.gamepad.rightStickX - 0.5) -lt 0.0005 -and
+            [math]::Abs([double]$m.snapshot.gamepad.rightStickY + 0.5) -lt 0.0005
+        }
+        $lookX = if ($null -ne $lookState) { [double]$lookState.snapshot.gamepad.rightStickX } else { [double]::NaN }
+        $lookY = if ($null -ne $lookState) { [double]$lookState.snapshot.gamepad.rightStickY } else { [double]::NaN }
+        Assert-Near $lookX 0.5 0.0005 "Messaggio look (13.5 gradi a destra) -> stick destro X = +0.5"
+        Assert-Near $lookY -0.5 0.0005 "Messaggio look (13.5 gradi in giu') -> stick destro Y = -0.5"
         Assert-True ($ws.State -eq [System.Net.WebSockets.WebSocketState]::Open) "Messaggio look accettato, socket ancora aperto"
+
+        # lookRecenter riporta la posa al centro: stick destro a zero.
+        $recenter = [System.Text.Encoding]::UTF8.GetBytes('{"type":"lookRecenter"}')
+        $null = $ws.SendAsync([ArraySegment[byte]]::new($recenter), [System.Net.WebSockets.WebSocketMessageType]::Text, $true, $cts.Token).GetAwaiter().GetResult()
+        $recenterState = Receive-StateWhere -Socket $ws -Buf $buffer -Token $cts.Token -Predicate {
+            param($m)
+            [double]$m.snapshot.gamepad.rightStickX -eq 0.0 -and [double]$m.snapshot.gamepad.rightStickY -eq 0.0
+        }
+        $recenterX = if ($null -ne $recenterState) { [double]$recenterState.snapshot.gamepad.rightStickX } else { [double]::NaN }
+        $recenterY = if ($null -ne $recenterState) { [double]$recenterState.snapshot.gamepad.rightStickY } else { [double]::NaN }
+        Assert-Near $recenterX 0.0 0.0005 "lookRecenter -> stick destro X = 0"
+        Assert-Near $recenterY 0.0 0.0005 "lookRecenter -> stick destro Y = 0"
 
         # Ping del client -> il server risponde con pong
         $ping = [System.Text.Encoding]::UTF8.GetBytes('{"type":"ping"}')
