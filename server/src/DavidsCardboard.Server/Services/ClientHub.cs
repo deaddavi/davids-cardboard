@@ -127,6 +127,7 @@ public sealed class ClientHub : IDisposable
             GamepadName: _sink.Name,
             GamepadError: _sink.Error,
             MouseLookEnabled: _mouse.Enabled,
+            HeadLookEnabled: _runtime.HeadLookEnabled,
             StreamingEnabled: _options.EnableScreenStream,
             SessionCount: sessions.Length,
             StreamClientCount: streamClients,
@@ -321,8 +322,8 @@ public sealed class ClientHub : IDisposable
             switch (typeElement.GetString())
             {
                 case "look":
-                    // In pausa il test dei binding è sospeso: anche il mouse look resta fermo.
-                    if (!_options.MouseLook || _runtime.IsPaused)
+                    // In pausa il test dei binding è sospeso: anche l'head tracking resta fermo.
+                    if (_runtime.IsPaused || (!_options.HeadLook && !_options.MouseLook))
                     {
                         return;
                     }
@@ -330,9 +331,25 @@ public sealed class ClientHub : IDisposable
                     if (TryGetFiniteNumber(root, "dx", out var dx) && TryGetFiniteNumber(root, "dy", out var dy))
                     {
                         // Limitiamo i salti anomali (riconnessione sensore, frame perso).
-                        _mouse.ApplyLookRadians(Math.Clamp(dx, -0.5, 0.5), Math.Clamp(dy, -0.5, 0.5));
+                        var clampedDx = Math.Clamp(dx, -0.5, 0.5);
+                        var clampedDy = Math.Clamp(dy, -0.5, 0.5);
+                        if (_options.HeadLook)
+                        {
+                            _runtime.ApplyHeadLook(clampedDx, clampedDy);
+                        }
+
+                        if (_options.MouseLook)
+                        {
+                            _mouse.ApplyLookRadians(clampedDx, clampedDy);
+                        }
                     }
 
+                    break;
+
+                case "lookRecenter":
+                    // Ricalibra il centro dello stick destro sulla posa attuale della testa
+                    // (pulsante Ricentra nell'HUD, riconnessione o ripresa dalla pausa).
+                    _runtime.RecenterHeadLook();
                     break;
 
                 case "ping":

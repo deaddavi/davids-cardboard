@@ -1,3 +1,4 @@
+using System.Net.WebSockets;
 using System.Text.Json;
 using DavidsCardboard.Core;
 using DavidsCardboard.Server.Input;
@@ -114,7 +115,8 @@ public sealed class ClientHubTests : IDisposable
             ProfilePath = _temp.File("profile.json"),
             StreamPath = _temp.File("stream.json"),
             EnableScreenStream = true,
-            MouseLook = true,
+            HeadLook = true,
+            MouseLook = false,
         });
         var environment = new TestHostEnvironment { ContentRootPath = _temp.Path };
         _profiles = new ProfileStore(_options, environment, NullLogger<ProfileStore>.Instance);
@@ -163,7 +165,8 @@ public sealed class ClientHubTests : IDisposable
         Assert.True(status.GamepadAvailable);
         Assert.Equal("Test Gamepad", status.GamepadName);
         Assert.Null(status.GamepadError);
-        Assert.Equal(OperatingSystem.IsWindows(), status.MouseLookEnabled);
+        Assert.False(status.MouseLookEnabled);
+        Assert.True(status.HeadLookEnabled);
         Assert.True(status.StreamingEnabled);
         Assert.Equal(0, status.SessionCount);
         Assert.Equal(0, status.StreamClientCount);
@@ -240,6 +243,8 @@ public sealed class ClientHubTests : IDisposable
         Assert.True(status.TryGetProperty("streamFps", out _));
         Assert.True(status.TryGetProperty("streamCodec", out _));
         Assert.True(status.TryGetProperty("paused", out _));
+        Assert.True(status.TryGetProperty("headLookEnabled", out var headLookEnabled));
+        Assert.True(headLookEnabled.GetBoolean());
 
         var gamepad = root.GetProperty("snapshot").GetProperty("gamepad");
         Assert.Equal(0.0, gamepad.GetProperty("leftStickX").GetDouble());
@@ -260,5 +265,208 @@ public sealed class ClientHubTests : IDisposable
         _hub.Dispose();
 
         Assert.Equal(0, _hub.BuildStatus().SessionCount);
+    }
+
+    [Fact]
+    public void BuildStatus_reports_head_look_and_mouse_look_flags()
+    {
+        using (var defaults = new HubContext())
+        {
+            var status = defaults.Hub.BuildStatus();
+            Assert.True(status.HeadLookEnabled);
+            Assert.False(status.MouseLookEnabled);
+        }
+
+        using (var mouse = new HubContext(options => options.MouseLook = true))
+        {
+            var status = mouse.Hub.BuildStatus();
+            Assert.True(status.HeadLookEnabled);
+            Assert.Equal(OperatingSystem.IsWindows(), status.MouseLookEnabled);
+        }
+
+        using (var off = new HubContext(options =>
+               {
+                   options.HeadLook = false;
+                   options.MouseLook = false;
+               }))
+        {
+            var status = off.Hub.BuildStatus();
+            Assert.False(status.HeadLookEnabled);
+            Assert.False(status.MouseLookEnabled);
+        }
+    }
+
+    [Fact]
+    public async Task Look_message_drives_right_stick_and_lookRecenter_centers_it()
+    {
+        using var context = new HubContext();
+        var (socket, handler, cts) = await ConnectClientAsync(context);
+        try
+        {
+            socket.EnqueueText("{\"type\":\"look\",\"dx\":0.235619449,\"dy\":-0.235619449}");
+            await TestWait.WaitUntilAsync(() =>
+                context.Runtime.Snapshot.Gamepad.RightStickX == 0.5 &&
+                context.Runtime.Snapshot.Gamepad.RightStickY == -0.5);
+
+            socket.EnqueueText("{\"type\":\"lookRecenter\"}");
+            await TestWait.WaitUntilAsync(() =>
+                context.Runtime.Snapshot.Gamepad.RightStickX == 0.0 &&
+                context.Runtime.Snapshot.Gamepad.RightStickY == 0.0);
+        }
+        finally
+        {
+            await CloseClientAsync(socket, handler, cts);
+        }
+    }
+
+    [Fact]
+    public async Task Look_messages_are_ignored_while_paused()
+    {
+        using var context = new HubContext();
+        context.Runtime.SetPaused(true);
+        var (socket, handler, cts) = await ConnectClientAsync(context);
+        try
+        {
+            await SendAndAwaitPongAsync(socket, "{\"type\":\"look\",\"dx\":0.235619449,\"dy\":0}", 7);
+
+            Assert.Equal(0.0, context.Runtime.Snapshot.Gamepad.RightStickX);
+            Assert.Equal(0.0, context.Runtime.Snapshot.Gamepad.RightStickY);
+        }
+        finally
+        {
+            await CloseClientAsync(socket, handler, cts);
+        }
+    }
+
+    [Fact]
+    public async Task Look_messages_are_ignored_when_head_look_is_disabled()
+    {
+        using var context = new HubContext(options =>
+        {
+            options.HeadLook = false;
+            options.MouseLook = false;
+        });
+        Assert.False(context.Hub.BuildStatus().HeadLookEnabled);
+        var (socket, handler, cts) = await ConnectClientAsync(context);
+        try
+        {
+            await SendAndAwaitPongAsync(socket, "{\"type\":\"look\",\"dx\":0.235619449,\"dy\":0}", 8);
+
+            Assert.Equal(0.0, context.Runtime.Snapshot.Gamepad.RightStickX);
+            Assert.Equal(0.0, context.Runtime.Snapshot.Gamepad.RightStickY);
+        }
+        finally
+        {
+            await CloseClientAsync(socket, handler, cts);
+        }
+    }
+
+    [Fact]
+    public async Task Look_messages_with_invalid_numbers_are_ignored()
+    {
+        using var context = new HubContext();
+        var (socket, handler, cts) = await ConnectClientAsync(context);
+        try
+        {
+            await SendAndAwaitPongAsync(socket, "{\"type\":\"look\",\"dx\":\"abc\",\"dy\":null}", 9);
+
+            Assert.Equal(WebSocketState.Open, socket.State);
+            Assert.Equal(0.0, context.Runtime.Snapshot.Gamepad.RightStickX);
+            Assert.Equal(0.0, context.Runtime.Snapshot.Gamepad.RightStickY);
+        }
+        finally
+        {
+            await CloseClientAsync(socket, handler, cts);
+        }
+    }
+
+    private static async Task<(InMemoryWebSocket Socket, Task Handler, CancellationTokenSource Cts)> ConnectClientAsync(HubContext context)
+    {
+        var socket = new InMemoryWebSocket();
+        var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        var handler = context.Hub.HandleSocketAsync(socket, "client", "test", cts.Token);
+        await TestWait.WaitUntilAsync(() =>
+            socket.SentText.Any(t => t.Contains("\"type\":\"state\"")) &&
+            socket.SentText.Any(t => t.Contains("\"type\":\"sbs\"")));
+        return (socket, handler, cts);
+    }
+
+    private static async Task SendAndAwaitPongAsync(InMemoryWebSocket socket, string text, long t)
+    {
+        socket.EnqueueText(text);
+        socket.EnqueueText($"{{\"type\":\"ping\",\"t\":{t}}}");
+        await TestWait.WaitUntilAsync(() =>
+            socket.SentText.Any(s => s.Contains("\"pong\"") && s.Contains($"\"t\":{t}")));
+    }
+
+    private static async Task CloseClientAsync(InMemoryWebSocket socket, Task handler, CancellationTokenSource cts)
+    {
+        socket.EnqueueClose();
+        await handler.WaitAsync(TimeSpan.FromSeconds(5));
+        cts.Dispose();
+        socket.Dispose();
+    }
+
+    private sealed class HubContext : IDisposable
+    {
+        public TempDirectory Temp { get; } = new();
+        public IOptions<ServerOptions> Options { get; }
+        public ProfileStore Profiles { get; }
+        public SbsSettingsStore Sbs { get; }
+        public StreamSettingsStore StreamSettings { get; }
+        public RecordingGamepadSink Sink { get; } = new();
+        public GamepadRuntime Runtime { get; }
+        public KeyboardHook KeyboardHook { get; }
+        public MouseHook MouseHook { get; }
+        public StreamStats Stats { get; } = new();
+        public MouseMover Mouse { get; }
+        public TestHostLifetime Lifetime { get; } = new();
+        public ClientHub Hub { get; }
+
+        public HubContext(Action<ServerOptions>? configure = null)
+        {
+            var options = new ServerOptions
+            {
+                ProfilePath = Temp.File("profile.json"),
+                StreamPath = Temp.File("stream.json"),
+                EnableScreenStream = true,
+                HeadLook = true,
+                MouseLook = false,
+            };
+            configure?.Invoke(options);
+            Options = Microsoft.Extensions.Options.Options.Create(options);
+            var environment = new TestHostEnvironment { ContentRootPath = Temp.Path };
+            Profiles = new ProfileStore(Options, environment, NullLogger<ProfileStore>.Instance);
+            Sbs = new SbsSettingsStore(NullLogger<SbsSettingsStore>.Instance, Temp.File("sbs.json"));
+            StreamSettings = new StreamSettingsStore(Options, environment, NullLogger<StreamSettingsStore>.Instance);
+            Runtime = new GamepadRuntime(Profiles, Sink, Options, NullLogger<GamepadRuntime>.Instance);
+            KeyboardHook = new KeyboardHook(Runtime, NullLogger<KeyboardHook>.Instance);
+            MouseHook = new MouseHook(Runtime, NullLogger<MouseHook>.Instance);
+            Mouse = new MouseMover(Options);
+            Hub = new ClientHub(
+                Profiles,
+                Runtime,
+                Sink,
+                KeyboardHook,
+                MouseHook,
+                Stats,
+                Mouse,
+                Sbs,
+                StreamSettings,
+                Lifetime,
+                Options,
+                NullLogger<ClientHub>.Instance);
+        }
+
+        public void Dispose()
+        {
+            Hub.Dispose();
+            KeyboardHook.Dispose();
+            MouseHook.Dispose();
+            Runtime.Dispose();
+            Sink.Dispose();
+            Lifetime.Dispose();
+            Temp.Dispose();
+        }
     }
 }

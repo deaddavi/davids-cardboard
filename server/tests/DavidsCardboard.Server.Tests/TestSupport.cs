@@ -1,7 +1,11 @@
+using System.Net.WebSockets;
+using System.Text;
+using System.Threading.Channels;
 using DavidsCardboard.Core;
 using DavidsCardboard.Server.Output;
 using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Hosting;
+using Xunit.Sdk;
 
 namespace DavidsCardboard.Server.Tests;
 
@@ -123,4 +127,151 @@ internal sealed class RecordingGamepadSink : IGamepadSink
         DPadLeft = s.DPadLeft,
         DPadRight = s.DPadRight,
     };
+}
+
+/// <summary>WebSocket in memoria: permette di testare ClientHub senza porte né rete.</summary>
+internal sealed class InMemoryWebSocket : WebSocket
+{
+    private readonly Channel<(string Text, bool Close)> _incoming = Channel.CreateUnbounded<(string, bool)>();
+    private readonly List<string> _sentText = new();
+    private readonly List<byte[]> _sentBinary = new();
+    private readonly object _gate = new();
+    private WebSocketState _state = WebSocketState.Open;
+
+    public override WebSocketCloseStatus? CloseStatus => null;
+    public override string? CloseStatusDescription => null;
+    public override string? SubProtocol => null;
+
+    public override WebSocketState State
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _state;
+            }
+        }
+    }
+
+    public string[] SentText
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _sentText.ToArray();
+            }
+        }
+    }
+
+    public byte[][] SentBinary
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _sentBinary.ToArray();
+            }
+        }
+    }
+
+    public void EnqueueText(string text) => _incoming.Writer.TryWrite((text, false));
+
+    public void EnqueueClose() => _incoming.Writer.TryWrite((string.Empty, true));
+
+    public override void Abort()
+    {
+        lock (_gate)
+        {
+            _state = WebSocketState.Aborted;
+        }
+    }
+
+    public override Task CloseAsync(WebSocketCloseStatus closeStatus, string? statusDescription, CancellationToken cancellationToken)
+    {
+        lock (_gate)
+        {
+            _state = WebSocketState.Closed;
+        }
+
+        return Task.CompletedTask;
+    }
+
+    public override Task CloseOutputAsync(WebSocketCloseStatus closeStatus, string? statusDescription, CancellationToken cancellationToken)
+    {
+        lock (_gate)
+        {
+            _state = WebSocketState.Closed;
+        }
+
+        return Task.CompletedTask;
+    }
+
+    public override void Dispose()
+    {
+        lock (_gate)
+        {
+            _state = WebSocketState.Closed;
+        }
+
+        _incoming.Writer.TryComplete();
+    }
+
+    public override async Task<WebSocketReceiveResult> ReceiveAsync(ArraySegment<byte> buffer, CancellationToken cancellationToken)
+    {
+        var (text, close) = await _incoming.Reader.ReadAsync(cancellationToken);
+        if (close)
+        {
+            lock (_gate)
+            {
+                _state = WebSocketState.CloseReceived;
+            }
+
+            return new WebSocketReceiveResult(0, WebSocketMessageType.Close, endOfMessage: true);
+        }
+
+        var bytes = Encoding.UTF8.GetBytes(text);
+        if (bytes.Length > buffer.Count)
+        {
+            throw new InvalidOperationException("Messaggio di test più grande del buffer di ricezione.");
+        }
+
+        Array.Copy(bytes, 0, buffer.Array!, buffer.Offset, bytes.Length);
+        return new WebSocketReceiveResult(bytes.Length, WebSocketMessageType.Text, endOfMessage: true);
+    }
+
+    public override Task SendAsync(ArraySegment<byte> buffer, WebSocketMessageType messageType, bool endOfMessage, CancellationToken cancellationToken)
+    {
+        var copy = buffer.ToArray();
+        lock (_gate)
+        {
+            if (messageType == WebSocketMessageType.Text)
+            {
+                _sentText.Add(Encoding.UTF8.GetString(copy));
+            }
+            else
+            {
+                _sentBinary.Add(copy);
+            }
+        }
+
+        return Task.CompletedTask;
+    }
+}
+
+internal static class TestWait
+{
+    public static async Task WaitUntilAsync(Func<bool> condition, TimeSpan? timeout = null)
+    {
+        var deadline = DateTime.UtcNow + (timeout ?? TimeSpan.FromSeconds(5));
+        while (!condition())
+        {
+            if (DateTime.UtcNow >= deadline)
+            {
+                throw new XunitException("Condizione non soddisfatta entro il timeout.");
+            }
+
+            await Task.Delay(5);
+        }
+    }
 }

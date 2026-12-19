@@ -12,6 +12,7 @@ public sealed record ServerStatusDto(
     string GamepadName,
     string? GamepadError,
     bool MouseLookEnabled,
+    bool HeadLookEnabled,
     bool StreamingEnabled,
     int SessionCount,
     int StreamClientCount,
