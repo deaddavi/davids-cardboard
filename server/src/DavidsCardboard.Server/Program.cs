@@ -6,6 +6,7 @@ using DavidsCardboard.Server.Input;
 using DavidsCardboard.Server.Output;
 using DavidsCardboard.Server.Services;
 using DavidsCardboard.Server.Streaming;
+using Microsoft.AspNetCore.StaticFiles;
 using Microsoft.Extensions.Options;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -56,8 +57,10 @@ if (OperatingSystem.IsWindows() && app.Services.GetRequiredService<IOptions<Serv
     }
 }
 
+var contentTypes = new FileExtensionContentTypeProvider();
+contentTypes.Mappings[".apk"] = "application/vnd.android.package-archive";
 app.UseDefaultFiles();
-app.UseStaticFiles();
+app.UseStaticFiles(new StaticFileOptions { ContentTypeProvider = contentTypes });
 app.UseWebSockets(new WebSocketOptions { KeepAliveInterval = TimeSpan.FromSeconds(20) });
 
 app.MapGet("/api/status", (ClientHub hub) =>
@@ -68,6 +71,37 @@ app.MapGet("/favicon.ico", () =>
 {
     var stream = typeof(TrayIconService).Assembly.GetManifestResourceStream(TrayIconService.IconResourceName);
     return stream is null ? Results.NotFound() : Results.Stream(stream, "image/x-icon");
+});
+
+// APK Android scaricabile dalla web UI: servito da wwwroot (bundle/publish) o, in sviluppo,
+// dall'output della build Android. Il nome di download resta stabile.
+app.MapGet("/DavidsCardboard.apk", (IHostEnvironment env) =>
+{
+    static string? FirstExisting(params string[] candidates)
+    {
+        foreach (var candidate in candidates)
+        {
+            if (File.Exists(candidate))
+            {
+                return candidate;
+            }
+        }
+
+        return null;
+    }
+
+    var baseDir = AppContext.BaseDirectory;
+    var contentRoot = env.ContentRootPath;
+    var apkPath = FirstExisting(
+        Path.Combine(contentRoot, "wwwroot", "DavidsCardboard.apk"),
+        Path.Combine(baseDir, "wwwroot", "DavidsCardboard.apk"),
+        Path.Combine(baseDir, "DavidsCardboard.apk"),
+        Path.GetFullPath(Path.Combine(contentRoot, "..", "..", "..", "android", "app", "build", "outputs", "apk", "debug", "app-debug.apk")),
+        Path.GetFullPath(Path.Combine(baseDir, "..", "..", "..", "..", "..", "..", "android", "app", "build", "outputs", "apk", "debug", "app-debug.apk")));
+
+    return apkPath is null
+        ? Results.NotFound(new { error = "APK non trovato sul server. Compila l'app Android (android/gradlew assembleDebug) oppure usa la release GitHub." })
+        : Results.File(apkPath, "application/vnd.android.package-archive", "DavidsCardboard.apk");
 });
 
 app.MapGet("/api/profile", (ProfileStore store) =>

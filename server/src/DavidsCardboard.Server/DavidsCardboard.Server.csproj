@@ -30,6 +30,16 @@
     <Content Update="wwwroot\**\*" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
+  <!-- APK Android scaricabile dalla web UI (/DavidsCardboard.apk): copiata in wwwroot se
+       presente (build locale o artifact release). Il file è ignorato da git. -->
+  <Target Name="CopyAndroidApkToWwwroot" BeforeTargets="PrepareForBuild"
+          Condition="Exists('..\..\..\android\app\build\outputs\apk\debug\app-debug.apk')">
+    <MakeDir Directories="wwwroot" />
+    <Copy SourceFiles="..\..\..\android\app\build\outputs\apk\debug\app-debug.apk"
+          DestinationFiles="wwwroot\DavidsCardboard.apk"
+          SkipUnchangedFiles="true" />
+  </Target>
+
   <!-- Icona della system tray (e del favicon.ico servito dalla dashboard): stessa grafica del favicon web. -->
   <ItemGroup>
     <EmbeddedResource Include="Assets\DavidsCardboard.ico" LogicalName="DavidsCardboard.Server.Assets.DavidsCardboard.ico" />

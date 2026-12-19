@@ -21,6 +21,9 @@ jobs:
         run: dotnet test server/DavidsCardboard.sln -c Release --nologo
       - name: Publish self-contained server
         run: dotnet publish server/src/DavidsCardboard.Server/DavidsCardboard.Server.csproj -c Release -r win-x64 --self-contained true -o publish/server --nologo
+      - name: Add Start menu launcher to bundle
+        shell: pwsh
+        run: Copy-Item scripts/launch-server.vbs, scripts/install-start-menu.ps1, scripts/install-start-menu.cmd publish/server/
       - name: Create zip archive
         shell: pwsh
         run: Compress-Archive -Path publish/server/* -DestinationPath publish/DavidsCardboard-server-win-x64.zip -Force
@@ -68,6 +71,20 @@ jobs:
           pattern: dist-*
           path: dist
           merge-multiple: true
+      - name: Bundle APK into server zip
+        shell: bash
+        working-directory: dist
+        run: |
+          set -euo pipefail
+          apk="$(ls -1 DavidsCardboard-*-debug.apk | head -n 1)"
+          mkdir -p _server
+          unzip -q DavidsCardboard-server-win-x64.zip -d _server
+          mkdir -p _server/wwwroot
+          cp "$apk" _server/wwwroot/DavidsCardboard.apk
+          cp "$apk" _server/DavidsCardboard.apk
+          (cd _server && zip -qr ../DavidsCardboard-server-win-x64.zip .)
+          rm -rf _server
+          echo "Bundled $apk into DavidsCardboard-server-win-x64.zip"
       - name: Generate checksums
         working-directory: dist
         run: |
