@@ -144,6 +144,10 @@ powershell -ExecutionPolicy Bypass -File scripts\smoke-test.ps1
 
 Every push and pull request runs both test suites on GitHub Actions; tags `v*` build and publish the server bundle and the debug APK. Details in [docs/testing.md](docs/testing.md).
 
+## Known issues
+
+- **Bound keys are captured globally while key binding is active.** With `suppressBoundKeys` enabled (the default), keys and mouse inputs bound in the profile are swallowed by the global hooks so they do not reach the game twice — which also means they cannot be used to type or as shortcuts outside games once the virtual gamepad is active. Pause the binding test (`Ctrl Left + Alt Left + P`, dashboard/tray button or `POST /api/pause`) or disable `suppressBoundKeys` to use them normally. Tracked in [#1](https://github.com/deaddavi/davids-cardboard/issues/1).
+
 ## License
 
 [MIT](LICENSE) © 2026 Davide Di Bernardini.
