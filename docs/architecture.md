@@ -15,21 +15,38 @@ David's Cardboard is a two-process system: an **Android viewer** and a **Windows
 
 ## Runtime data flow
 
-```text
-Keyboard hook (WH_KEYBOARD_LL) ─┐
-Mouse hook    (WH_MOUSE_LL)    ─┴─► GamepadRuntime ──► BindingEngine ──► GamepadState ──► IGamepadSink
-                                         ▲                                              ├─ ViGEmGamepadSink (Xbox 360, ViGEmBus)
-/dev/input (test) ───────────────────────┘                                              └─ NullGamepadSink (diagnostic mode)
+```mermaid
+flowchart LR
+    subgraph INPUT["Input path"]
+        direction TB
+        KH["KeyboardHook<br/>WH_KEYBOARD_LL"] --> GR["GamepadRuntime"]
+        MH["MouseHook<br/>WH_MOUSE_LL"] --> GR
+        DEV["/api/dev/input (test)"] --> GR
+        GR --> BE["BindingEngine"]
+        BE --> GS["InputSnapshot<br/>GamepadState"] --> SINK{{"IGamepadSink"}}
+        SINK --> VIGEM["ViGEmGamepadSink<br/>Xbox 360 · ViGEmBus"]
+        SINK --> NULL["NullGamepadSink<br/>diagnostic mode"]
+    end
 
-ScreenFrameCapturer (DXGI Desktop Duplication → D3D11 VideoProcessor → staging texture → JPEG/BMP,
-                     fallback GDI StretchBlt/GDI+) ──► StreamBroadcaster (Highest-priority thread)
-                                                              │ latest frame
-                                                              ▼
-Android client ◄── WebSocket binary frames (JPEG or BMP) ── ClientHub ──► broadcast state/JSON to clients & monitors
-      │  look (dx, dy)                                            ▲
-      └──────────────► ClientHub ──► MouseMover (SendInput)        │ REST /api/*, WS /ws?role=monitor
-                                                                   │
-Dashboard (browser) & Android app ──► profile / sbs / stream / pause endpoints
+    subgraph VIDEO["Video path"]
+        direction TB
+        CAP["ScreenFrameCapturer<br/>DXGI Desktop Duplication → D3D11 VideoProcessor<br/>fallback GDI StretchBlt / GDI+"] -->|"JPEG / BMP"| SB["StreamBroadcaster<br/>Highest-priority thread"]
+    end
+
+    subgraph CLIENTS["Clients"]
+        direction TB
+        APP["Android app<br/>stereo viewer"]
+        DASH["Web dashboard<br/>+ system tray icon"]
+    end
+
+    HUB["ClientHub<br/>REST /api/* · WS /ws"]
+    GR -->|"snapshot changes"| HUB
+    SB -->|"latest frame"| HUB
+    HUB -->|"binary frames (JPEG / BMP)"| APP
+    HUB -->|"state · sbs JSON"| APP
+    HUB <-->|"state · sbs · REST"| DASH
+    APP -->|"look (dx, dy)"| HUB
+    HUB -->|"MouseMover (SendInput)"| LOOK["Mouse look"]
 ```
 
 ### Input path

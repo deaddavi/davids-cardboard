@@ -39,20 +39,27 @@ David's Cardboard is made of two halves that talk to each other over LAN:
 
 ## How it fits together
 
-```text
-┌────────────────────────── Windows PC ───────────────────────────┐        ┌──────── Android phone ───────┐
-│  Physical keyboard and mouse                                     │        │                              │
-│      │ WH_KEYBOARD_LL + WH_MOUSE_LL (bound input is suppressed)  │        │  Stereo split-screen view    │
-│      ▼                                                           │   WS   │  ┌─────────┬─────────┐       │
-│  BindingEngine: (profile, keys) → actions → GamepadState         │◄──────►│  │ left    │ right   │       │
-│      │                              │                    ▲       │ JPEG/  │  │ eye     │ eye     │       │
-│      ▼                              ▼                    │ look  │  BMP   │  └─────────┴─────────┘       │
-│  Virtual Xbox 360 gamepad     Mouse look ◄───────────────┼───────┼────────│  rotation vector             │
-│  (ViGEmBus)                   (SendInput)                │       │        │  → dx/dy radians             │
-│                                                          │       │        │                              │
-│  Web dashboard http://<PC>:8765  ◄── REST /api/* ────────┴───────┼────────│  Binding editor              │
-│  System tray icon (same icon/theme)                              │        │                              │
-└──────────────────────────────────────────────────────────────────┘        └──────────────────────────────┘
+```mermaid
+flowchart LR
+    subgraph PC["Windows PC"]
+        direction TB
+        KM["Physical keyboard and mouse"] -->|"WH_KEYBOARD_LL + WH_MOUSE_LL<br/>(bound input is suppressed)"| BE["BindingEngine<br/>profile + pressed keys → actions → GamepadState"]
+        BE --> PAD["Virtual Xbox 360 gamepad<br/>(ViGEmBus)"]
+        BE -->|"state changes"| HUB["ClientHub<br/>REST /api/* · WebSocket"]
+        HUB -->|"look (dx, dy)"| LOOK["Mouse look<br/>(SendInput)"]
+        HUB <-->|"state · sbs · REST"| DASH["Web dashboard + system tray<br/>http://PC:8765"]
+    end
+
+    subgraph PHONE["Android phone"]
+        direction TB
+        VIEW["Stereo split-screen view<br/>left eye | right eye"]
+        SENSOR["Rotation vector<br/>→ dx/dy radians"]
+        EDITOR["Binding editor"]
+    end
+
+    HUB -->|"JPEG / BMP frames"| VIEW
+    SENSOR -->|"look (dx, dy)"| HUB
+    HUB <-->|"profile · sbs · stream · pause"| EDITOR
 ```
 
 The binding profile and settings live on the server. The web dashboard and the Android app are two editors for the same profile, synchronised in real time over WebSocket.
