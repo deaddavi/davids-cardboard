@@ -90,7 +90,8 @@ private enum class HeadTrackingStatus { STARTING, ACTIVE, NO_SENSOR }
 
 /**
  * Visore Cardboard: schermo intero landscape, split-screen stereo del flusso del PC e
- * head tracking (rotation vector) che invia delta di imbardata/beccheggio al server per il mouse look.
+ * head tracking (rotation vector) che invia delta di imbardata/beccheggio al server per
+ * inclinare lo stick destro analogico del gamepad virtuale.
  */
 class HeadsetActivity : ComponentActivity(), SensorEventListener {
     private lateinit var repository: CardboardRepository
@@ -149,6 +150,7 @@ class HeadsetActivity : ComponentActivity(), SensorEventListener {
                     viewerSettings = viewerSettings,
                     onAdjustSbsScale = { steps -> repository.adjustSbsScale(steps) },
                     onAdjustSbsDistance = { steps -> repository.adjustSbsDistance(steps) },
+                    onRecenterLook = { repository.recenterLook() },
                     onExit = { finish() },
                 )
             }
@@ -273,6 +275,8 @@ class HeadsetActivity : ComponentActivity(), SensorEventListener {
             accumulatedDy = 0.0
             lastSendNs = nowNs
             trackingStatus.value = HeadTrackingStatus.ACTIVE
+            // Il centro dello stick destro parte dalla posa attuale della testa.
+            repository.recenterLook()
             return
         }
 
@@ -330,6 +334,7 @@ private fun HeadsetViewport(
     viewerSettings: ViewerSettings,
     onAdjustSbsScale: (Int) -> Unit,
     onAdjustSbsDistance: (Int) -> Unit,
+    onRecenterLook: () -> Unit,
     onExit: () -> Unit,
 ) {
     // Come in un player video: un tocco sull'immagine nasconde l'HUD, un altro lo riporta.
@@ -404,6 +409,7 @@ private fun HeadsetViewport(
                     viewerSettings = viewerSettings,
                     onAdjustSbsScale = onAdjustSbsScale,
                     onAdjustSbsDistance = onAdjustSbsDistance,
+                    onRecenterLook = onRecenterLook,
                     onExit = onExit,
                 )
                 EyeHud(
@@ -416,6 +422,7 @@ private fun HeadsetViewport(
                     viewerSettings = viewerSettings,
                     onAdjustSbsScale = onAdjustSbsScale,
                     onAdjustSbsDistance = onAdjustSbsDistance,
+                    onRecenterLook = onRecenterLook,
                     onExit = onExit,
                 )
             }
@@ -464,6 +471,7 @@ private fun EyeHud(
     viewerSettings: ViewerSettings,
     onAdjustSbsScale: (Int) -> Unit,
     onAdjustSbsDistance: (Int) -> Unit,
+    onRecenterLook: () -> Unit,
     onExit: () -> Unit,
 ) {
     Box(modifier = modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
@@ -507,11 +515,19 @@ private fun EyeHud(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            when (tracking) {
-                HeadTrackingStatus.ACTIVE -> HudPill("Head tracking attivo", Cyan)
-                HeadTrackingStatus.STARTING -> HudPill("Calibrazione sensore…", Warning)
-                HeadTrackingStatus.NO_SENSOR ->
-                    HudPill("Sensore di rotazione assente: head tracking non disponibile", Danger)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                when (tracking) {
+                    HeadTrackingStatus.ACTIVE -> HudPill("Head tracking attivo", Cyan)
+                    HeadTrackingStatus.STARTING -> HudPill("Calibrazione sensore…", Warning)
+                    HeadTrackingStatus.NO_SENSOR ->
+                        HudPill("Sensore di rotazione assente: head tracking non disponibile", Danger)
+                }
+                if (tracking == HeadTrackingStatus.ACTIVE) {
+                    HudActionPill(text = "Ricentra", onClick = onRecenterLook)
+                }
             }
             HudSbsControls(
                 label = "SBS",
@@ -615,6 +631,23 @@ private fun HudPill(text: String, accent: Color) {
             .background(Color(0xB30A1220))
             .border(1.dp, accent.copy(alpha = 0.55f), RoundedCornerShape(50))
             .padding(horizontal = 12.dp, vertical = 6.dp),
+    )
+}
+
+@Composable
+private fun HudActionPill(text: String, onClick: () -> Unit) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.labelMedium,
+        color = Cyan,
+        fontWeight = FontWeight.SemiBold,
+        textAlign = TextAlign.Center,
+        modifier = Modifier
+            .clip(RoundedCornerShape(50))
+            .background(Color(0xE6121C2C))
+            .border(1.dp, Cyan.copy(alpha = 0.85f), RoundedCornerShape(50))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 6.dp),
     )
 }
 

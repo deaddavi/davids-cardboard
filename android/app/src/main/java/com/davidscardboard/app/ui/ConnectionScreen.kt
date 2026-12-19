@@ -242,9 +242,10 @@ private fun ServerStatusCard(status: ServerStatus) {
             },
         )
         InfoRow(
-            label = "Mouse look",
-            value = if (status.mouseLookEnabled) "Attivo" else "Disattivo",
-            valueColor = if (status.mouseLookEnabled) Lime else TextMuted,
+            label = "Head tracking → stick destro",
+            value = if (status.headLookEnabled) "Attivo" else "Disattivo",
+            valueColor = if (status.headLookEnabled) Lime else TextMuted,
+            supporting = if (status.mouseLookEnabled) "Mouse look attivo" else null,
         )
         InfoRow(
             label = "Test dei binding",
@@ -272,9 +273,9 @@ private fun BindingPauseCard(paused: Boolean, onToggle: () -> Unit) {
                 Spacer(Modifier.height(2.dp))
                 Text(
                     text = if (paused) {
-                        "Tasti e pulsanti del mouse arrivano direttamente al PC, il gamepad virtuale resta neutro e il mouse look è sospeso."
+                        "Tasti e pulsanti del mouse arrivano direttamente al PC, il gamepad virtuale resta neutro e l'head tracking è sospeso."
                     } else {
-                        "I tasti e il mouse bindati diventano azioni e gamepad virtuale; il mouse look segue il visore. Metti in pausa per usare il PC normalmente."
+                        "I tasti e il mouse bindati diventano azioni e gamepad virtuale; l'head tracking inclina lo stick destro del visore. Metti in pausa per usare il PC normalmente."
                     },
                     style = MaterialTheme.typography.bodySmall,
                     color = TextMuted,

@@ -298,6 +298,11 @@ class CardboardRepository(context: Context) {
                     socket = webSocket
                     _connection.value = ConnectionState.Connected(currentHost, currentPort)
                     startPingLoopLocked(webSocket, id)
+                    // Ricalibra il centro dello stick destro sulla posa attuale della testa.
+                    try {
+                        webSocket.send(CardboardProtocol.LOOK_RECENTER_MESSAGE)
+                    } catch (_: Exception) {
+                    }
                 }
             }
 
@@ -322,9 +327,18 @@ class CardboardRepository(context: Context) {
                 }
                 val parsed = CardboardProtocol.parseState(text) ?: return
                 if (!isCurrent(id)) return
+                val wasPaused = _status.value?.paused == true
                 _status.value = parsed.status
                 _snapshot.value = parsed.snapshot
                 _profile.value = parsed.profile
+                if (wasPaused && !parsed.status.paused) {
+                    // Alla ripresa dalla pausa il server azzera la posa: ricalibra il centro
+                    // sulla posizione attuale della testa.
+                    try {
+                        webSocket.send(CardboardProtocol.LOOK_RECENTER_MESSAGE)
+                    } catch (_: Exception) {
+                    }
+                }
             }
 
             override fun onMessage(webSocket: WebSocket, bytes: ByteString) {
@@ -437,16 +451,27 @@ class CardboardRepository(context: Context) {
         }
     }
 
-    /** Invia il delta di orientamento della testa (radianti) al server per il mouse look. */
+    /** Invia il delta di orientamento della testa (radianti) al server per lo stick destro analogico. */
     fun sendLook(dx: Double, dy: Double) {
         if (dx == 0.0 && dy == 0.0) return
         if (!dx.isFinite() || !dy.isFinite()) return
         val current = synchronized(lock) {
             if (!desiredConnected || attemptId == 0) null else socket
         } ?: return
-        val text = String.format(Locale.US, "{\"type\":\"look\",\"dx\":%.5f,\"dy\":%.5f}", dx, dy)
         try {
-            current.send(text)
+            current.send(CardboardProtocol.lookMessage(dx, dy))
+        } catch (_: Exception) {
+            // La connessione verrà gestita da onFailure.
+        }
+    }
+
+    /** Ricalibra il centro dello stick destro del gamepad virtuale sulla posa attuale della testa. */
+    fun recenterLook() {
+        val current = synchronized(lock) {
+            if (!desiredConnected || attemptId == 0) null else socket
+        } ?: return
+        try {
+            current.send(CardboardProtocol.LOOK_RECENTER_MESSAGE)
         } catch (_: Exception) {
             // La connessione verrà gestita da onFailure.
         }

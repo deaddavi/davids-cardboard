@@ -283,7 +283,7 @@ fun HeadsetScreen(
                     ok = status != null && status?.paused != true,
                     text = when {
                         status == null -> "In attesa di dati…"
-                        status?.paused == true -> "In pausa: i tasti tornano al PC e il mouse look è sospeso"
+                        status?.paused == true -> "In pausa: i tasti tornano al PC e l'head tracking è sospeso"
                         else -> "Attivo"
                     },
                     warnOnly = status == null || status?.paused == true,
@@ -330,7 +330,7 @@ fun HeadsetScreen(
 
             SectionCard(title = "Come si usa") {
                 BulletRow("1", "Inserisci il telefono nel visore Cardboard in orizzontale e premi «Entra nel visore».")
-                BulletRow("2", "Ruota la testa lentamente: il movimento muove il mouse sul PC (mouse look).")
+                BulletRow("2", "Ruota la testa lentamente: il movimento inclina lo stick destro analogico del gamepad virtuale (destra/sinistra = X, su/giù = Y).")
                 BulletRow("3", "Usa la tastiera del PC: i tasti bindati diventano azioni e gamepad virtuale per il gioco.")
                 BulletRow("4", "Se gli schermi risultano troppo grandi, tagliati o troppo distanti tra loro, regola grandezza (SBS) e distanza (DIST) con − / + nell'HUD o con gli slider nella scheda Visore.")
                 BulletRow("5", "Tocca l'immagine fuori dalle scritte per nascondere l'HUD (come in un player video); tocca di nuovo per riportarlo.")

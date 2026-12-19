@@ -5,6 +5,7 @@ import com.davidscardboard.app.core.GamepadState
 import com.davidscardboard.app.core.InputSnapshot
 import com.davidscardboard.app.core.ProfileJson
 import org.json.JSONObject
+import java.util.Locale
 
 data class ServerStatus(
     val version: String = "",
@@ -16,6 +17,7 @@ data class ServerStatus(
     val gamepadName: String = "",
     val gamepadError: String? = null,
     val mouseLookEnabled: Boolean = false,
+    val headLookEnabled: Boolean = false,
     val streamingEnabled: Boolean = false,
     val streamFps: Double = 0.0,
     val frameWidth: Int = 0,
@@ -42,6 +44,13 @@ data class SbsMessage(
 
 /** Parser dei messaggi del server (WebSocket) e del profilo. */
 object CardboardProtocol {
+    /** Messaggio `lookRecenter`: ricalibra il centro dello stick destro sulla posa attuale della testa. */
+    const val LOOK_RECENTER_MESSAGE = "{\"type\":\"lookRecenter\"}"
+
+    /** Messaggio `look` con i delta di testa in radianti (Locale.US per il punto decimale). */
+    fun lookMessage(dx: Double, dy: Double): String =
+        String.format(Locale.US, "{\"type\":\"look\",\"dx\":%.5f,\"dy\":%.5f}", dx, dy)
+
     fun parseState(text: String): ParsedState? {
         return try {
             val root = JSONObject(text)
@@ -88,6 +97,7 @@ object CardboardProtocol {
             gamepadName = obj.optString("gamepadName", ""),
             gamepadError = obj.nullableString("gamepadError"),
             mouseLookEnabled = obj.optBoolean("mouseLookEnabled", false),
+            headLookEnabled = obj.optBoolean("headLookEnabled", false),
             streamingEnabled = obj.optBoolean("streamingEnabled", false),
             streamFps = obj.optDouble("streamFps", 0.0).takeIf { it.isFinite() } ?: 0.0,
             frameWidth = obj.optInt("frameWidth", 0),

@@ -10,6 +10,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import java.util.Locale
 
 class ProfileAndProtocolTest {
     private lateinit var defaultProfile: BindingProfile
@@ -108,6 +109,7 @@ class ProfileAndProtocolTest {
                 "gamepadName": "Xbox 360 virtuale (ViGEmBus)",
                 "gamepadError": "Driver ViGEmBus non installato",
                 "mouseLookEnabled": true,
+                "headLookEnabled": true,
                 "streamingEnabled": true,
                 "streamFps": 20.0,
                 "frameWidth": 960,
@@ -157,6 +159,7 @@ class ProfileAndProtocolTest {
         assertEquals("Xbox 360 virtuale (ViGEmBus)", status.gamepadName)
         assertEquals("Driver ViGEmBus non installato", status.gamepadError)
         assertTrue(status.mouseLookEnabled)
+        assertTrue(status.headLookEnabled)
         assertTrue(status.streamingEnabled)
         assertEquals(20.0, status.streamFps, 0.0)
         assertEquals(960, status.frameWidth)
@@ -194,7 +197,26 @@ class ProfileAndProtocolTest {
         assertEquals("", parsed.status.version)
         assertFalse(parsed.status.streamingEnabled)
         assertFalse(parsed.status.paused)
+        assertFalse(parsed.status.headLookEnabled)
         assertEquals(0.0, parsed.status.streamFps, 0.0)
+    }
+
+    @Test
+    fun lookMessagesAreLocaleIndependentJson() {
+        val previous = Locale.getDefault()
+        try {
+            Locale.setDefault(Locale.ITALY)
+            val text = CardboardProtocol.lookMessage(0.25, -0.5)
+            assertEquals("{\"type\":\"look\",\"dx\":0.25000,\"dy\":-0.50000}", text)
+
+            val json = JSONObject(text)
+            assertEquals("look", json.getString("type"))
+            assertEquals(0.25, json.getDouble("dx"), 0.0)
+            assertEquals(-0.5, json.getDouble("dy"), 0.0)
+        } finally {
+            Locale.setDefault(previous)
+        }
+        assertEquals("{\"type\":\"lookRecenter\"}", CardboardProtocol.LOOK_RECENTER_MESSAGE)
     }
 
     @Test
