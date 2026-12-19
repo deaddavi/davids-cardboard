@@ -295,7 +295,7 @@ public sealed class GamepadRuntimeTests : IDisposable
     }
 
     [Fact]
-    public void Head_look_deflects_right_stick_and_holds_it()
+    public void Head_look_deflects_right_stick_then_auto_recenters_when_head_stops()
     {
         var events = 0;
         _runtime.SnapshotChanged += _ => events++;
@@ -308,10 +308,88 @@ public sealed class GamepadRuntimeTests : IDisposable
         Assert.Equal(1, events);
         Assert.Equal(2, _sink.Applied.Count);
 
-        // Tenere la testa inclinata senza nuovi messaggi lascia lo stick inclinato (nessun decadimento).
+        // Quando la testa si ferma (nessun nuovo look per ~150 ms) lo stick torna da solo al centro.
+        Assert.True(WaitFor(() => _runtime.Snapshot.Gamepad.RightStickX == 0.0));
+        Assert.Equal(0.0, _runtime.Snapshot.Gamepad.RightStickY);
+        Assert.Equal(0.0, _sink.Last!.RightStickX);
+        Assert.Equal(2, events);
+        Assert.Equal(3, _sink.Applied.Count);
+    }
+
+    [Fact]
+    public void Head_look_keeps_stick_deflected_while_head_keeps_moving()
+    {
+        for (var step = 0; step < 6; step++)
+        {
+            _runtime.ApplyHeadLook(Rad(5), 0);
+            Thread.Sleep(40);
+            Assert.True(_runtime.Snapshot.Gamepad.RightStickX > 0.0);
+        }
+
+        Assert.True(WaitFor(() => _runtime.Snapshot.Gamepad.RightStickX == 0.0));
+    }
+
+    [Fact]
+    public void Head_look_auto_recenters_both_axes_when_head_stops()
+    {
+        _runtime.ApplyHeadLook(Rad(13.5), Rad(13.5));
         Assert.Equal(0.5, _runtime.Snapshot.Gamepad.RightStickX);
-        Assert.Equal(0.5, _sink.Last!.RightStickX);
-        Assert.Equal(2, _sink.Applied.Count);
+        Assert.Equal(0.5, _runtime.Snapshot.Gamepad.RightStickY);
+
+        Assert.True(WaitFor(() =>
+            _runtime.Snapshot.Gamepad.RightStickX == 0.0 &&
+            _runtime.Snapshot.Gamepad.RightStickY == 0.0));
+    }
+
+    [Fact]
+    public void Head_look_tiny_sensor_jitter_does_not_block_auto_recenter()
+    {
+        _runtime.ApplyHeadLook(Rad(13.5), Rad(13.5));
+        Assert.Equal(0.5, _runtime.Snapshot.Gamepad.RightStickX);
+        Assert.Equal(0.5, _runtime.Snapshot.Gamepad.RightStickY);
+
+        // A testa ferma il sensore continua a inviare micro-delta: non devono tenere lo stick inclinato.
+        var deadline = Environment.TickCount64 + 600;
+        while (Environment.TickCount64 < deadline)
+        {
+            _runtime.ApplyHeadLook(Rad(0.01), Rad(-0.01));
+            Thread.Sleep(25);
+        }
+
+        Assert.Equal(0.0, _runtime.Snapshot.Gamepad.RightStickX);
+        Assert.Equal(0.0, _runtime.Snapshot.Gamepad.RightStickY);
+    }
+
+    [Fact]
+    public void Head_look_slow_sensor_drift_does_not_keep_the_stick_deflected()
+    {
+        _runtime.ApplyHeadLook(Rad(13.5), Rad(13.5));
+        Assert.Equal(0.5, _runtime.Snapshot.Gamepad.RightStickX);
+        Assert.Equal(0.5, _runtime.Snapshot.Gamepad.RightStickY);
+
+        // Deriva lenta (~2.5°/s, sotto la soglia di movimento reale): lo stick deve tornare a 0,0.
+        var deadline = Environment.TickCount64 + 600;
+        while (Environment.TickCount64 < deadline)
+        {
+            _runtime.ApplyHeadLook(Rad(0.1), Rad(0.1));
+            Thread.Sleep(40);
+        }
+
+        Assert.Equal(0.0, _runtime.Snapshot.Gamepad.RightStickX);
+        Assert.Equal(0.0, _runtime.Snapshot.Gamepad.RightStickY);
+    }
+
+    [Fact]
+    public void Head_look_after_auto_recenter_starts_from_center()
+    {
+        _runtime.ApplyHeadLook(Rad(13.5), 0);
+        Assert.Equal(0.5, _runtime.Snapshot.Gamepad.RightStickX);
+        Assert.True(WaitFor(() => _runtime.Snapshot.Gamepad.RightStickX == 0.0));
+
+        _runtime.ApplyHeadLook(Rad(13.5), 0);
+
+        // La posa è stata azzerata: la stessa inclinazione ridà +0.5, non +1.0.
+        Assert.Equal(0.5, _runtime.Snapshot.Gamepad.RightStickX);
     }
 
     [Fact]
@@ -327,6 +405,42 @@ public sealed class GamepadRuntimeTests : IDisposable
         // 40° - 80° = -40°: oltre il fondo scala negativo, clampato a -1.
         _runtime.ApplyHeadLook(-Rad(80), 0);
         Assert.Equal(-1.0, _runtime.Snapshot.Gamepad.RightStickX);
+    }
+
+    [Fact]
+    public void Head_look_full_turn_returns_stick_to_center()
+    {
+        // 36 passi da 10 gradi: un giro completo riporta la testa alla direzione di partenza.
+        for (var step = 0; step < 36; step++)
+        {
+            _runtime.ApplyHeadLook(Rad(10), 0);
+        }
+
+        Assert.Equal(0.0, _runtime.Snapshot.Gamepad.RightStickX);
+        Assert.Equal(0.0, _sink.Last!.RightStickX);
+    }
+
+    [Fact]
+    public void Head_look_yaw_wraps_after_half_turn_like_a_compass()
+    {
+        _runtime.ApplyHeadLook(Rad(200), 0);
+
+        // 200 gradi = -160 gradi sulla bussola: fondo scala a sinistra, non a destra.
+        Assert.Equal(-1.0, _runtime.Snapshot.Gamepad.RightStickX);
+
+        // Tornando indietro dello stesso angolo si torna al centro.
+        _runtime.ApplyHeadLook(Rad(-200), 0);
+        Assert.Equal(0.0, _runtime.Snapshot.Gamepad.RightStickX);
+    }
+
+    [Fact]
+    public void Head_look_pitch_up_and_back_returns_stick_to_center()
+    {
+        _runtime.ApplyHeadLook(0, Rad(85));
+        Assert.Equal(1.0, _runtime.Snapshot.Gamepad.RightStickY);
+
+        _runtime.ApplyHeadLook(0, Rad(-85));
+        Assert.Equal(0.0, _runtime.Snapshot.Gamepad.RightStickY);
     }
 
     [Fact]
@@ -476,6 +590,22 @@ public sealed class GamepadRuntimeTests : IDisposable
             new GamepadRuntime(_store, _sink, null!, NullLogger<GamepadRuntime>.Instance));
         Assert.Throws<ArgumentNullException>(() =>
             new GamepadRuntime(_store, _sink, _options, null!));
+    }
+
+    private static bool WaitFor(Func<bool> condition, int timeoutMilliseconds = 2000)
+    {
+        var deadline = Environment.TickCount64 + timeoutMilliseconds;
+        while (Environment.TickCount64 < deadline)
+        {
+            if (condition())
+            {
+                return true;
+            }
+
+            Thread.Sleep(10);
+        }
+
+        return condition();
     }
 
     private static void AssertNeutral(GamepadState? pad)

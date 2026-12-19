@@ -12,8 +12,18 @@ namespace DavidsCardboard.Server.Input;
 /// </summary>
 public sealed class GamepadRuntime : IDisposable
 {
-    private const double MaxHeadYawRadians = Math.PI;
-    private const double MaxHeadPitchRadians = Math.PI / 3.0;
+    // L'imbardata è circolare come una bussola: un giro completo (360 gradi) torna a 0.
+    private const double FullTurnRadians = Math.PI * 2.0;
+    // Il beccheggio fisico della testa arriva a ±90 gradi: non va troncato prima, altrimenti
+    // tornando indietro la posa resta sfasata.
+    private const double MaxHeadPitchRadians = Math.PI / 2.0;
+    // Dopo questo tempo senza movimenti veri della testa lo stick destro torna al centro da solo.
+    private const int HeadLookAutoRecenterMilliseconds = 150;
+    // Il sensore invia micro-delta anche a testa ferma: la velocità angolare viene filtrata e solo
+    // sopra questa soglia (°/s) conta come movimento vero. Tremolii, piccoli spostamenti e deriva
+    // lenta restano "immobilità" e la posa viene azzerata a 0,0 comunque.
+    private const double HeadLookMovingSpeedDegreesPerSecond = 12.0;
+    private const int HeadLookSpeedSmoothingMilliseconds = 80;
 
     private readonly object _gate = new();
     private readonly HashSet<string> _activeInputs = new(StringComparer.Ordinal);
@@ -23,6 +33,7 @@ public sealed class GamepadRuntime : IDisposable
     private readonly bool _headLookEnabled;
     private readonly double _headLookMaxAngleDegrees;
     private readonly double _headLookDeadzoneDegrees;
+    private readonly System.Threading.Timer _headLookIdleTimer;
 
     private BindingProfile _profile;
     private volatile InputSnapshot _snapshot = InputSnapshot.Neutral();
@@ -31,6 +42,11 @@ public sealed class GamepadRuntime : IDisposable
     private bool _disposed;
     private double _headYaw;
     private double _headPitch;
+    private long _headLookLastRealMoveTicks;
+    private long _headLookLastSampleTicks;
+    private double _headLookVelocityYaw;
+    private double _headLookVelocityPitch;
+    private bool _headLookTimerArmed;
 
     /// <summary>Scattato quando lo stato delle azioni o del gamepad cambia (thread del hook o HTTP).</summary>
     public event Action<InputSnapshot>? SnapshotChanged;
@@ -59,6 +75,7 @@ public sealed class GamepadRuntime : IDisposable
         _headLookEnabled = settings.HeadLook;
         _headLookMaxAngleDegrees = settings.HeadLookMaxAngleDegrees;
         _headLookDeadzoneDegrees = settings.HeadLookDeadzoneDegrees;
+        _headLookIdleTimer = new System.Threading.Timer(_ => AutoRecenterHeadLook(), null, Timeout.Infinite, Timeout.Infinite);
 
         _profile = profiles.Current;
         _profiles.Changed += SyncProfile;
@@ -114,9 +131,14 @@ public sealed class GamepadRuntime : IDisposable
     }
 
     /// <summary>
-    /// Accumula un delta di orientamento della testa (radianti: dx imbardata positiva a destra,
-    /// dy beccheggio positivo in alto) e aggiorna lo stick destro analogico. Se lo stick non cambia
-    /// (dentro la deadzone o già a fondo scala) non invia report né notifiche.
+    /// Accompagna un delta di orientamento della testa (radianti: dx imbardata positiva a destra,
+    /// dy beccheggio positivo in alto) e aggiorna lo stick destro analogico. L'imbardata è circolare
+    /// come una bussola (±180°): un giro completo riporta la posa a zero. Solo un movimento reale
+    /// (velocità filtrata ≥ <see cref="HeadLookMovingSpeedDegreesPerSecond"/> °/s) rimanda il
+    /// ritorno al centro: micro-spostamenti e rumore del sensore non tengono lo stick inclinato.
+    /// Dopo <see cref="HeadLookAutoRecenterMilliseconds"/> ms senza movimenti veri la posa viene
+    /// azzerata e lo stick torna da solo a 0, 0. Se lo stick non cambia (dentro la deadzone o già a
+    /// fondo scala) non invia report né notifiche.
     /// </summary>
     public void ApplyHeadLook(double yawDeltaRadians, double pitchDeltaRadians)
     {
@@ -128,17 +150,87 @@ public sealed class GamepadRuntime : IDisposable
         InputSnapshot snapshot;
         lock (_gate)
         {
-            if (_paused || !_headLookEnabled)
+            if (_disposed || _paused || !_headLookEnabled)
             {
                 return;
             }
 
-            _headYaw = Math.Clamp(_headYaw + yawDeltaRadians, -MaxHeadYawRadians, MaxHeadYawRadians);
+            var now = Environment.TickCount64;
+            var sampleMs = _headLookLastSampleTicks == 0
+                ? HeadLookAutoRecenterMilliseconds
+                : Math.Clamp(now - _headLookLastSampleTicks, 1, 1000);
+            _headLookLastSampleTicks = now;
+            var dtSeconds = sampleMs / 1000.0;
+            var smoothing = 1.0 - Math.Exp(-(double)sampleMs / HeadLookSpeedSmoothingMilliseconds);
+            _headLookVelocityYaw += smoothing * ((yawDeltaRadians / dtSeconds) - _headLookVelocityYaw);
+            _headLookVelocityPitch += smoothing * ((pitchDeltaRadians / dtSeconds) - _headLookVelocityPitch);
+            var speedDegrees = Math.Sqrt(
+                (_headLookVelocityYaw * _headLookVelocityYaw) +
+                (_headLookVelocityPitch * _headLookVelocityPitch)) * (180.0 / Math.PI);
+            if (speedDegrees >= HeadLookMovingSpeedDegreesPerSecond)
+            {
+                _headLookLastRealMoveTicks = now;
+            }
+
+            _headYaw = WrapYaw(_headYaw + yawDeltaRadians);
             _headPitch = Math.Clamp(_headPitch + pitchDeltaRadians, -MaxHeadPitchRadians, MaxHeadPitchRadians);
+
+            // Il timer controlla la posa: azzera se non ci sono stati movimenti veri negli ultimi
+            // 150 ms. Non viene riarmato a ogni messaggio: altrimenti un flusso continuo di
+            // micro-delta lo rimanderebbe all'infinito e la posa non si azzererebbe mai.
+            if (!_headLookTimerArmed)
+            {
+                _headLookTimerArmed = true;
+                _headLookIdleTimer.Change(HeadLookAutoRecenterMilliseconds, Timeout.Infinite);
+            }
 
             var next = EvaluateLocked();
             if (SameRightStick(_snapshot, next))
             {
+                return;
+            }
+
+            _snapshot = next;
+            snapshot = next;
+        }
+
+        _sink.Apply(snapshot.Gamepad);
+        SnapshotChanged?.Invoke(snapshot);
+    }
+
+    // Callback del timer: ricontrolla che la testa sia ferma da almeno 150 ms e, in tal caso,
+    // azzera la posa. Se nel frattempo è arrivato un nuovo movimento, riarma il timer.
+    private void AutoRecenterHeadLook()
+    {
+        InputSnapshot? snapshot = null;
+        lock (_gate)
+        {
+            if (_disposed || _paused)
+            {
+                _headLookTimerArmed = false;
+                return;
+            }
+
+            var elapsed = Environment.TickCount64 - _headLookLastRealMoveTicks;
+            if (elapsed < HeadLookAutoRecenterMilliseconds)
+            {
+                _headLookIdleTimer.Change((int)(HeadLookAutoRecenterMilliseconds - elapsed), Timeout.Infinite);
+                return;
+            }
+
+            _headLookTimerArmed = false;
+            ResetHeadLookMotionLocked();
+            if (_headYaw == 0.0 && _headPitch == 0.0)
+            {
+                return;
+            }
+
+            _headYaw = 0.0;
+            _headPitch = 0.0;
+            var next = EvaluateLocked();
+            if (SameRightStick(_snapshot, next))
+            {
+                _snapshot = next;
                 return;
             }
 
@@ -156,6 +248,13 @@ public sealed class GamepadRuntime : IDisposable
         InputSnapshot snapshot;
         lock (_gate)
         {
+            if (!_disposed)
+            {
+                _headLookIdleTimer.Change(Timeout.Infinite, Timeout.Infinite);
+            }
+
+            _headLookTimerArmed = false;
+            ResetHeadLookMotionLocked();
             if (_headYaw == 0.0 && _headPitch == 0.0)
             {
                 return;
@@ -240,6 +339,13 @@ public sealed class GamepadRuntime : IDisposable
             _activeInputs.Clear();
             _headYaw = 0.0;
             _headPitch = 0.0;
+            ResetHeadLookMotionLocked();
+            if (!_disposed)
+            {
+                _headLookIdleTimer.Change(Timeout.Infinite, Timeout.Infinite);
+            }
+
+            _headLookTimerArmed = false;
             if (!changed && !hadInputs && !hadHeadLook)
             {
                 return _paused;
@@ -290,12 +396,17 @@ public sealed class GamepadRuntime : IDisposable
 
     public void Dispose()
     {
-        if (_disposed)
+        lock (_gate)
         {
-            return;
+            if (_disposed)
+            {
+                return;
+            }
+
+            _disposed = true;
+            _headLookIdleTimer.Dispose();
         }
 
-        _disposed = true;
         _profiles.Changed -= SyncProfile;
         try
         {
@@ -305,6 +416,14 @@ public sealed class GamepadRuntime : IDisposable
         {
             _logger.LogDebug(ex, "Impossibile azzerare il gamepad in chiusura.");
         }
+    }
+
+    // Azzera il filtro di velocità: il prossimo campione riparte da zero, come se fosse il primo.
+    private void ResetHeadLookMotionLocked()
+    {
+        _headLookLastSampleTicks = 0;
+        _headLookVelocityYaw = 0.0;
+        _headLookVelocityPitch = 0.0;
     }
 
     // Valuta il profilo con i tasti premuti e somma l'eventuale stick destro dell'head tracking.
@@ -329,6 +448,23 @@ public sealed class GamepadRuntime : IDisposable
         pad.RightStickX = MergeAxis(pad.RightStickX, headX);
         pad.RightStickY = MergeAxis(pad.RightStickY, headY);
         return new InputSnapshot { ActiveActions = snapshot.ActiveActions, Gamepad = pad };
+    }
+
+    // Avvolge l'imbardata in (-180, +180] gradi: la posa è una direzione di bussola, non una
+    // somma illimitata. Così un giro completo torna a zero e non lascia uno sfasamento.
+    private static double WrapYaw(double radians)
+    {
+        var wrapped = radians % FullTurnRadians;
+        if (wrapped > Math.PI)
+        {
+            wrapped -= FullTurnRadians;
+        }
+        else if (wrapped <= -Math.PI)
+        {
+            wrapped += FullTurnRadians;
+        }
+
+        return wrapped;
     }
 
     private static double MergeAxis(double keyboard, double head)

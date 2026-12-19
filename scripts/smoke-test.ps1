@@ -308,7 +308,30 @@ try {
         Assert-Near $lookY -0.5 0.0005 "Messaggio look (13.5 gradi in giu') -> stick destro Y = -0.5"
         Assert-True ($ws.State -eq [System.Net.WebSockets.WebSocketState]::Open) "Messaggio look accettato, socket ancora aperto"
 
-        # lookRecenter riporta la posa al centro: stick destro a zero.
+        # Senza nuovi movimenti, dopo ~150 ms lo stick torna da solo al centro (auto-recenter).
+        $autoCenterState = Receive-StateWhere -Socket $ws -Buf $buffer -Token $cts.Token -Predicate {
+            param($m)
+            [double]$m.snapshot.gamepad.rightStickX -eq 0.0 -and [double]$m.snapshot.gamepad.rightStickY -eq 0.0
+        }
+        $autoCenterX = if ($null -ne $autoCenterState) { [double]$autoCenterState.snapshot.gamepad.rightStickX } else { [double]::NaN }
+        $autoCenterY = if ($null -ne $autoCenterState) { [double]$autoCenterState.snapshot.gamepad.rightStickY } else { [double]::NaN }
+        Assert-Near $autoCenterX 0.0 0.0005 "Auto-recenter dopo la sosta -> stick destro X = 0"
+        Assert-Near $autoCenterY 0.0 0.0005 "Auto-recenter dopo la sosta -> stick destro Y = 0"
+
+        # Un nuovo look riparte dal centro: stessa inclinazione -> +0.5 / -0.5, non +1.0.
+        $look2 = [System.Text.Encoding]::UTF8.GetBytes('{"type":"look","dx":0.235619449,"dy":-0.235619449}')
+        $null = $ws.SendAsync([ArraySegment[byte]]::new($look2), [System.Net.WebSockets.WebSocketMessageType]::Text, $true, $cts.Token).GetAwaiter().GetResult()
+        $relookState = Receive-StateWhere -Socket $ws -Buf $buffer -Token $cts.Token -Predicate {
+            param($m)
+            [math]::Abs([double]$m.snapshot.gamepad.rightStickX - 0.5) -lt 0.0005 -and
+            [math]::Abs([double]$m.snapshot.gamepad.rightStickY + 0.5) -lt 0.0005
+        }
+        $relookX = if ($null -ne $relookState) { [double]$relookState.snapshot.gamepad.rightStickX } else { [double]::NaN }
+        $relookY = if ($null -ne $relookState) { [double]$relookState.snapshot.gamepad.rightStickY } else { [double]::NaN }
+        Assert-Near $relookX 0.5 0.0005 "Dopo l'auto-recenter un nuovo look riparte dal centro: X = +0.5"
+        Assert-Near $relookY -0.5 0.0005 "Dopo l'auto-recenter un nuovo look riparte dal centro: Y = -0.5"
+
+        # lookRecenter riporta subito la posa al centro: stick destro a zero.
         $recenter = [System.Text.Encoding]::UTF8.GetBytes('{"type":"lookRecenter"}')
         $null = $ws.SendAsync([ArraySegment[byte]]::new($recenter), [System.Net.WebSockets.WebSocketMessageType]::Text, $true, $cts.Token).GetAwaiter().GetResult()
         $recenterState = Receive-StateWhere -Socket $ws -Buf $buffer -Token $cts.Token -Predicate {
