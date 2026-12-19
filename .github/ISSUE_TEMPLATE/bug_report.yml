@@ -1,0 +1,79 @@
+name: Bug report
+description: Report something that does not work as expected
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting a bug! Please remove personal information (LAN IPs, usernames, device serials) from logs and screenshots.
+        Do **not** use this form for security issues — see SECURITY.md instead.
+  - type: dropdown
+    id: component
+    attributes:
+      label: Component
+      options:
+        - Windows server
+        - Web dashboard
+        - Android app
+        - Binding engine / profile
+        - Streaming
+        - Virtual gamepad (ViGEmBus)
+        - Documentation
+        - Other
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version / commit
+      description: Release tag (e.g. v0.1.0) or commit hash
+      placeholder: v0.1.0
+    validations:
+      required: true
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: Describe the actual behaviour and, if possible, what the logs or dashboard show.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Start the server with ...
+        2. Connect the phone ...
+        3. Press ...
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      description: Windows version, .NET version, phone model and Android version, ViGEmBus installed (yes/no), connection type (Ethernet/Wi-Fi).
+      placeholder: Windows 11 Pro, .NET 8.0.x, Redmi 9A (Android 11), ViGEmBus yes, Wi-Fi 5 GHz
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs and diagnostics
+      description: Server console output, `GET /api/status` (remove IPs), relevant HUD messages.
+      render: text
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Checklist
+      options:
+        - label: I searched existing issues and this is not a duplicate.
+          required: true
+        - label: I removed personal information from logs and screenshots.
+          required: true

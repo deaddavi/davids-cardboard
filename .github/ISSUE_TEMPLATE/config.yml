@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Documentation
+    url: https://github.com/deaddavi/davids-cardboard#documentation
+    about: Setup, configuration, API and troubleshooting guides.
+  - name: Security issue
+    url: https://github.com/deaddavi/davids-cardboard/security/advisories/new
+    about: Please report vulnerabilities privately, not as public issues.

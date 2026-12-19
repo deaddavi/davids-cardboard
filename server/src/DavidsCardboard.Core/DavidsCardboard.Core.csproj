@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <RootNamespace>DavidsCardboard.Core</RootNamespace>
+    <AssemblyName>DavidsCardboard.Core</AssemblyName>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="..\..\..\shared\default-profile.json" Link="Resources\default-profile.json" LogicalName="DavidsCardboard.Core.default-profile.json" />
+  </ItemGroup>
+
+</Project>

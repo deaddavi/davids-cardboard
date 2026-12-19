@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <!-- Stessa grafica del favicon della dashboard web (index.html): riquadro scuro e visore ciano. -->
+  <rect width="64" height="64" rx="14" fill="#070b12"/>
+  <rect x="9" y="20" width="46" height="26" rx="10" fill="none" stroke="#39e6ff" stroke-width="4"/>
+  <circle cx="23" cy="33" r="6" fill="none" stroke="#39e6ff" stroke-width="3.5"/>
+  <circle cx="41" cy="33" r="6" fill="none" stroke="#39e6ff" stroke-width="3.5"/>
+</svg>

@@ -1,0 +1,281 @@
+<!doctype html>
+<html lang="it">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>David's Cardboard · PC Companion</title>
+  <link rel="stylesheet" href="styles.css">
+  <link rel="icon" type="image/x-icon" href="/favicon.ico">
+</head>
+<body>
+  <div class="bg-glow bg-glow-a"></div>
+  <div class="bg-glow bg-glow-b"></div>
+
+  <div class="shell">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 64 64" fill="none">
+            <rect x="7" y="19" width="50" height="30" rx="12" stroke="currentColor" stroke-width="3.2"/>
+            <circle cx="22.5" cy="34" r="8" stroke="currentColor" stroke-width="3.2"/>
+            <circle cx="41.5" cy="34" r="8" stroke="currentColor" stroke-width="3.2"/>
+            <path d="M30.5 34h3" stroke="currentColor" stroke-width="3.2" stroke-linecap="round"/>
+            <path d="M15 19c2-6 8-9 17-9s15 3 17 9" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" opacity=".55"/>
+          </svg>
+        </div>
+        <div>
+          <h1>David's <span>Cardboard</span></h1>
+          <p class="tagline">PC Companion · Sistema di binding per gaming · WASD → Gamepad virtuale</p>
+        </div>
+      </div>
+      <div class="topbar-actions">
+        <button class="btn pause-btn" id="pauseBtn" type="button"
+                title="Mette in pausa il test dei binding: i tasti tornano al PC (scorciatoia globale Ctrl+Alt+P)">
+          <span id="pauseBtnIcon">⏸</span> <span id="pauseBtnText">Pausa test binding</span>
+        </button>
+        <div class="conn-badge" id="connBadge">
+          <span class="conn-dot"></span>
+          <span id="connText">Connessione…</span>
+        </div>
+      </div>
+    </header>
+
+    <section class="status-strip" aria-label="Stato del sistema">
+      <div class="status-chip" id="chipHook">
+        <span class="status-ico">⌨</span>
+        <div><small>Hook tastiera globale</small><strong id="hookText">—</strong></div>
+      </div>
+      <div class="status-chip" id="chipMouse">
+        <span class="status-ico">🖱</span>
+        <div><small>Hook mouse globale</small><strong id="mouseText">—</strong></div>
+      </div>
+      <div class="status-chip" id="chipPad">
+        <span class="status-ico">🎮</span>
+        <div><small>Gamepad virtuale</small><strong id="padText">—</strong></div>
+      </div>
+      <div class="status-chip" id="chipHeadset">
+        <span class="status-ico">👓</span>
+        <div><small>Visore collegato</small><strong id="headsetText">—</strong></div>
+      </div>
+      <div class="status-chip" id="chipStream">
+        <span class="status-ico">📡</span>
+        <div><small>Stream schermo</small><strong id="streamText">—</strong></div>
+      </div>
+      <div class="status-chip" id="chipProfile">
+        <span class="status-ico">⚡</span>
+        <div><small>Profilo attivo</small><strong id="profileText">—</strong></div>
+      </div>
+    </section>
+
+    <div id="padWarning" class="banner hidden"></div>
+    <div id="pauseBanner" class="banner pause-banner hidden" role="status"></div>
+
+    <main class="grid">
+      <section class="panel gamepad-panel">
+        <div class="panel-head">
+          <div>
+            <h2>Gamepad virtuale <span class="live-dot"></span></h2>
+            <p>Stato live generato dal profilo di binding</p>
+          </div>
+          <span class="pill" id="padBadge">Xbox 360</span>
+        </div>
+
+        <div class="pad">
+          <div class="pad-side">
+            <div class="stick-head"><span>Stick sinistro · movimento</span><code id="leftCoords">0.00, 0.00</code></div>
+            <div class="stick-well" id="leftStick" aria-label="Stick sinistro">
+              <span class="axis axis-x">X</span>
+              <span class="axis axis-y">Y</span>
+              <div class="stick-cross"></div>
+              <div class="stick-dot" id="leftDot"></div>
+            </div>
+            <div class="wasd-mini" aria-hidden="true">
+              <kbd data-dir="forward">W</kbd>
+              <div class="wasd-row">
+                <kbd data-dir="left">A</kbd>
+                <kbd data-dir="back">S</kbd>
+                <kbd data-dir="right">D</kbd>
+              </div>
+            </div>
+            <p class="hint">W = avanti · S = indietro<br>A = sinistra · D = destra</p>
+          </div>
+
+          <div class="pad-center">
+            <div class="triggers">
+              <div class="trigger">
+                <div class="trigger-head"><span>LT</span><small>Mira</small></div>
+                <div class="bar"><i id="ltBar"></i></div>
+              </div>
+              <div class="trigger">
+                <div class="trigger-head"><span>RT</span><small>Spara</small></div>
+                <div class="bar"><i id="rtBar"></i></div>
+              </div>
+            </div>
+
+            <div class="bumpers">
+              <div class="pad-btn wide" data-btn="leftShoulder">LB</div>
+              <div class="pad-btn wide" data-btn="rightShoulder">RB</div>
+            </div>
+
+            <div class="face-cluster" aria-label="Pulsanti A B X Y">
+              <div class="pad-btn face face-y" data-btn="y">Y</div>
+              <div class="pad-btn face face-x" data-btn="x">X</div>
+              <div class="pad-btn face face-b" data-btn="b">B</div>
+              <div class="pad-btn face face-a" data-btn="a">A</div>
+            </div>
+
+            <div class="system-row">
+              <div class="pad-btn tiny" data-btn="back">BACK</div>
+              <div class="pad-btn tiny" data-btn="start">START</div>
+            </div>
+          </div>
+
+          <div class="pad-side">
+            <div class="stick-head"><span>Stick destro · sguardo</span><code id="rightCoords">0.00, 0.00</code></div>
+            <div class="stick-well" id="rightStick" aria-label="Stick destro">
+              <span class="axis axis-x">X</span>
+              <span class="axis axis-y">Y</span>
+              <div class="stick-cross"></div>
+              <div class="stick-dot" id="rightDot"></div>
+            </div>
+            <p class="hint">Tasti Look (opzionali) → stick destro.<br>La testa del visore muove il mouse.</p>
+          </div>
+        </div>
+
+        <div class="active-bar">
+          <span class="active-label">Azioni attive</span>
+          <div class="chips" id="activeActions"><span class="empty-chip">Nessuna azione</span></div>
+        </div>
+      </section>
+
+      <section class="panel bindings-panel">
+        <div class="panel-head">
+          <div>
+            <h2>Binding dei tasti e del mouse</h2>
+            <p>Clicca <strong>+ Tasto</strong> e premi un tasto fisico o un pulsante del mouse (rotellina inclusa): il profilo viene salvato sul server e sincronizzato col visore.</p>
+          </div>
+          <button class="btn ghost" id="resetBtn" title="Ripristina il profilo WASD Classico">Ripristina default</button>
+        </div>
+        <div id="listenBar" class="listen-bar hidden">
+          <span class="pulse-ring"></span>
+          <span id="listenText">In ascolto…</span>
+          <button class="btn tiny ghost" id="listenCancel">Annulla</button>
+        </div>
+        <div id="bindingsList" class="bindings-list">
+          <div class="skeleton"></div>
+        </div>
+      </section>
+
+      <section class="panel sbs-panel">
+        <div class="panel-head">
+          <div>
+            <h2>Layout SBS del visore <span class="live-dot"></span></h2>
+            <p>Regola in tempo reale grandezza e distanza dei due schermi del visore: le modifiche vengono applicate subito al visore collegato (e restano salvate sul server). Si possono regolare anche dall'HUD del visore: i valori restano sincronizzati. Fino al 100% l'intero schermo del PC resta visibile; sopra il 100% l'immagine viene ingrandita e ritagliata al centro per riempire completamente i due lati del display SBS (fino a 200%, zoom 2×). Con la pagina attiva nel browser usa le frecce <strong>↑ / ↓</strong> per la grandezza e <strong>← / →</strong> per la distanza (passi del 5%).</p>
+          </div>
+          <button class="btn ghost" id="sbsResetBtn" type="button" title="Ripristina scala 100% e distanza 0%">Ripristina layout</button>
+        </div>
+        <div class="sbs-controls">
+          <label class="setting">
+            <div><span>Scala degli schermi (SBS)</span><small>Da 50% (metà grandezza) a 100% (schermo intero visibile) fino a 200% (zoom 2× con ritaglio centrale)</small></div>
+            <output id="sbsScaleOut">SBS 100%</output>
+            <input type="range" id="sbsScaleRange" min="50" max="200" step="1" value="100">
+          </label>
+          <label class="setting">
+            <div><span>Distanza tra gli schermi</span><small>Da −25% (più vicini) a +25% (più lontani, più spazio al centro)</small></div>
+            <output id="sbsDistanceOut">DIST 0%</output>
+            <input type="range" id="sbsDistanceRange" min="-25" max="25" step="1" value="0">
+          </label>
+        </div>
+      </section>
+
+      <section class="panel stream-panel">
+        <div class="panel-head">
+          <div>
+            <h2>Compressione streaming <span class="live-dot"></span></h2>
+            <p>Scegli come il server codifica ogni frame dello schermo prima di inviarlo al visore. Il cambio è immediato, non richiede di riconnettere il visore e resta salvato sul server. Se il gioco satura la CPU usa <strong>BMP non compresso</strong> (codifica quasi nulla, ma molta più banda).</p>
+          </div>
+          <span class="pill" id="streamCodecBadge">JPEG</span>
+        </div>
+        <div class="codec-options" role="radiogroup" aria-label="Algoritmo di compressione dello streaming">
+          <button type="button" class="codec-card" id="codecJpegBtn" data-codec="jpeg" role="radio" aria-checked="true">
+            <div class="codec-head"><strong>JPEG (GDI+)</strong><span class="codec-tag good">Consigliato</span></div>
+            <p>Qualità 70: frame piccoli e banda contenuta. La codifica richiede circa 2,5–3 ms per frame.</p>
+            <small>Banda indicativa 1–4 MB/s a 30 fps · adatto anche a Wi-Fi 2,4 GHz</small>
+          </button>
+          <button type="button" class="codec-card" id="codecBmpBtn" data-codec="bmp" role="radio" aria-checked="false">
+            <div class="codec-head"><strong>BMP non compresso</strong><span class="codec-tag warn">Banda alta</span></div>
+            <p>Nessuna compressione: solo copia dei pixel, circa 0,3–0,6 ms per frame. Alleggerisce la CPU quando il gioco usa tutti i core.</p>
+            <small>Banda indicativa 45–60 MB/s a 30 fps (1,5–2 MB per frame) · serve Ethernet o Wi-Fi 5 GHz; su 2,4 GHz i frame calano</small>
+          </button>
+        </div>
+        <div class="stream-live" id="streamLive">In attesa dello stato dello streaming…</div>
+      </section>
+    </main>
+
+    <section class="panel flow-panel">
+      <div class="flow-copy">
+        <h2>Dalla tastiera al gioco, in quattro passi</h2>
+        <p>Il gioco non riceve mai <code>W A S D</code>: riceve un gamepad Xbox 360. Il profilo decide quali tasti fisici attivano quali azioni; il motore trasforma le azioni in assi e pulsanti; ViGEmBus presenta il pad a Windows.</p>
+        <div class="flow">
+          <div class="flow-node">
+            <small>1 · INPUT FISICO</small>
+            <strong>W + D</strong>
+            <span>KeyW, KeyD</span>
+          </div>
+          <div class="arrow">→</div>
+          <div class="flow-node accent">
+            <small>2 · AZIONI</small>
+            <strong>Avanti + Destra</strong>
+            <span>MoveForward, MoveRight</span>
+          </div>
+          <div class="arrow">→</div>
+          <div class="flow-node">
+            <small>3 · MOTORE</small>
+            <strong>X 0.71 · Y 0.71</strong>
+            <span>diagonale normalizzata</span>
+          </div>
+          <div class="arrow">→</div>
+          <div class="flow-node lime">
+            <small>4 · OUTPUT</small>
+            <strong>Stick sx ↗</strong>
+            <span>Xbox 360 · XInput</span>
+          </div>
+        </div>
+      </div>
+
+      <aside class="settings-card">
+        <h3>Impostazioni profilo</h3>
+
+        <label class="setting">
+          <div><span>Sensibilità sguardo</span><small>Moltiplicatore stick destro (0.1 – 3.0)</small></div>
+          <output id="sensOut">1.0×</output>
+          <input type="range" id="sensRange" min="0.1" max="3" step="0.1" value="1">
+        </label>
+
+        <label class="toggle-row">
+          <div><span>Inverti asse Y (sguardo)</span><small>Capovolge lo stick destro</small></div>
+          <input type="checkbox" id="invertY" class="switch">
+        </label>
+
+        <label class="toggle-row">
+          <div><span>Sopprimi tasti bindati</span><small>Il gioco non riceve anche il tasto grezzo</small></div>
+          <input type="checkbox" id="suppressKeys" class="switch">
+        </label>
+
+        <div class="settings-note">
+          <strong>Suggerimento</strong>
+          <span>Mentre l'editor è in ascolto la soppressione si sospende per 15 secondi, così puoi premere anche un tasto o un pulsante del mouse già bindato. Per fermare subito tutto usa <strong>Pausa test binding</strong> (o <strong>Ctrl+Alt+P</strong>): tasti e mouse tornano al PC.</span>
+        </div>
+      </aside>
+    </section>
+
+    <footer class="footer">
+      <span>David's Cardboard Server <code id="versionText">v—</code></span>
+      <span>Prototipo LAN: usare solo su rete fiduciaria · <code>ws://&lt;ip-pc&gt;:8765/ws</code></span>
+    </footer>
+  </div>
+
+  <div id="toasts" class="toasts" aria-live="polite"></div>
+  <script src="app.js"></script>
+</body>
+</html>

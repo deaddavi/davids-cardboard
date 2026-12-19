@@ -1,0 +1,84 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  server:
+    name: Server bundle (win-x64)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - name: Run server tests
+        run: dotnet test server/DavidsCardboard.sln -c Release --nologo
+      - name: Publish self-contained server
+        run: dotnet publish server/src/DavidsCardboard.Server/DavidsCardboard.Server.csproj -c Release -r win-x64 --self-contained true -o publish/server --nologo
+      - name: Create zip archive
+        shell: pwsh
+        run: Compress-Archive -Path publish/server/* -DestinationPath publish/DavidsCardboard-server-win-x64.zip -Force
+      - name: Upload server bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: dist-server
+          path: publish/DavidsCardboard-server-win-x64.zip
+          if-no-files-found: error
+
+  android:
+    name: Debug APK
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Run JVM tests and build debug APK
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew testDebugUnitTest assembleDebug --console=plain --no-daemon
+      - name: Stage APK
+        run: |
+          mkdir -p dist
+          cp android/app/build/outputs/apk/debug/app-debug.apk "dist/DavidsCardboard-${GITHUB_REF_NAME#v}-debug.apk"
+      - name: Upload debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: dist-apk
+          path: dist/*.apk
+          if-no-files-found: error
+
+  release:
+    name: GitHub Release
+    needs: [server, android]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download artifacts
+        uses: actions/download-artifact@v4
+        with:
+          pattern: dist-*
+          path: dist
+          merge-multiple: true
+      - name: Generate checksums
+        working-directory: dist
+        run: |
+          find . -maxdepth 1 -type f ! -name SHA256SUMS.txt -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist/* \
+            --title "David's Cardboard $GITHUB_REF_NAME" \
+            --generate-notes \
+            --verify-tag

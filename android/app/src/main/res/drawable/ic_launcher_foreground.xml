@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Cinturino superiore -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M38,42 C41,35 47,32 54,32 C61,32 67,35 70,42"
+        android:strokeColor="#39E6FF"
+        android:strokeLineCap="round"
+        android:strokeWidth="3"
+        android:strokeAlpha="0.55" />
+
+    <!-- Corpo del visore -->
+    <path
+        android:fillColor="#0E2233"
+        android:pathData="M30,43 H78 A11,11 0 0 1 89,54 V61 A11,11 0 0 1 78,72 H68 C63,72 61,66 54,66 C47,66 45,72 40,72 H30 A11,11 0 0 1 19,61 V54 A11,11 0 0 1 30,43 Z"
+        android:strokeColor="#39E6FF"
+        android:strokeLineJoin="round"
+        android:strokeWidth="3.5" />
+
+    <!-- Lente sinistra -->
+    <path
+        android:fillColor="#39E6FF"
+        android:fillAlpha="0.22"
+        android:pathData="M36,50 A8,8 0 1 0 36,66 A8,8 0 1 0 36,50 Z"
+        android:strokeColor="#7FF0FF"
+        android:strokeWidth="3" />
+
+    <!-- Lente destra -->
+    <path
+        android:fillColor="#39E6FF"
+        android:fillAlpha="0.22"
+        android:pathData="M72,50 A8,8 0 1 0 72,66 A8,8 0 1 0 72,50 Z"
+        android:strokeColor="#7FF0FF"
+        android:strokeWidth="3" />
+
+    <!-- Ponte nasale -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M44,58 H64"
+        android:strokeColor="#39E6FF"
+        android:strokeLineCap="round"
+        android:strokeWidth="3" />
+</vector>

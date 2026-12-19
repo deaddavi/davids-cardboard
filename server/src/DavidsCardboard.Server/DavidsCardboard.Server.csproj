@@ -1,0 +1,42 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <RootNamespace>DavidsCardboard.Server</RootNamespace>
+    <AssemblyName>DavidsCardboard.Server</AssemblyName>
+    <Version>0.1.0</Version>
+    <!-- NotifyIcon e menu della system tray (thread STA dedicato). -->
+    <UseWindowsForms>true</UseWindowsForms>
+    <ApplicationIcon>Assets\DavidsCardboard.ico</ApplicationIcon>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Nefarius.ViGEm.Client" Version="1.21.256" />
+    <PackageReference Include="System.Drawing.Common" Version="8.0.11" />
+    <PackageReference Include="Vortice.Direct3D11" Version="3.9.0" />
+    <PackageReference Include="Vortice.DXGI" Version="3.9.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\DavidsCardboard.Core\DavidsCardboard.Core.csproj" />
+  </ItemGroup>
+
+  <!-- La dashboard deve essere presente anche eseguendo direttamente l'exe (non solo con dotnet run/publish). -->
+  <ItemGroup>
+    <Content Update="wwwroot\**\*" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <!-- Icona della system tray (e del favicon.ico servito dalla dashboard): stessa grafica del favicon web. -->
+  <ItemGroup>
+    <EmbeddedResource Include="Assets\DavidsCardboard.ico" LogicalName="DavidsCardboard.Server.Assets.DavidsCardboard.ico" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="DavidsCardboard.Server.Tests" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,28 @@
+{
+  "schemaVersion": 1,
+  "name": "WASD Classico",
+  "bindings": {
+    "MoveForward": ["KeyW", "ArrowUp"],
+    "MoveBack": ["KeyS", "ArrowDown"],
+    "MoveLeft": ["KeyA", "ArrowLeft"],
+    "MoveRight": ["KeyD", "ArrowRight"],
+    "LookUp": [],
+    "LookDown": [],
+    "LookLeft": [],
+    "LookRight": [],
+    "Jump": ["Space"],
+    "Crouch": ["ControlLeft"],
+    "Interact": ["KeyE"],
+    "Reload": ["KeyR"],
+    "Fire": ["KeyF"],
+    "Aim": ["KeyQ"],
+    "Sprint": ["ShiftLeft"],
+    "Pause": ["Escape"]
+  },
+  "settings": {
+    "deadzone": 0.12,
+    "lookSensitivity": 1.0,
+    "invertY": false,
+    "suppressBoundKeys": true
+  }
+}
